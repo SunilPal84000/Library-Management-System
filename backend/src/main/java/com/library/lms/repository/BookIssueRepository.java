@@ -1,0 +1,35 @@
+package com.library.lms.repository;
+
+import com.library.lms.entity.BookIssue;
+import com.library.lms.entity.IssueStatus;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+
+public interface BookIssueRepository extends JpaRepository<BookIssue, Long> {
+
+    @Query("SELECT bi FROM BookIssue bi JOIN FETCH bi.book b JOIN FETCH b.category JOIN FETCH bi.student s JOIN FETCH s.user ORDER BY bi.createdAt DESC")
+    List<BookIssue> findAllWithDetails();
+
+    @Query("SELECT bi FROM BookIssue bi JOIN FETCH bi.book b JOIN FETCH b.category JOIN FETCH bi.student s JOIN FETCH s.user WHERE s.id = :studentId ORDER BY bi.createdAt DESC")
+    List<BookIssue> findByStudentIdWithDetails(@Param("studentId") Long studentId);
+
+    @Query("SELECT bi FROM BookIssue bi JOIN FETCH bi.book b JOIN FETCH b.category JOIN FETCH bi.student s JOIN FETCH s.user WHERE bi.status = :status ORDER BY bi.createdAt DESC")
+    List<BookIssue> findByStatusWithDetails(@Param("status") IssueStatus status);
+
+    long countByStatus(IssueStatus status);
+
+    @Query("SELECT COUNT(bi) FROM BookIssue bi WHERE bi.status = 'OVERDUE' OR (bi.status = 'ISSUED' AND bi.dueDate < :today)")
+    long countOverdueBooks(@Param("today") LocalDate today);
+
+    boolean existsByStudentIdAndBookIdAndStatusIn(Long studentId, Long bookId, Collection<IssueStatus> statuses);
+
+    long countByStudentIdAndStatusIn(Long studentId, Collection<IssueStatus> statuses);
+
+    @Query("SELECT COUNT(bi) FROM BookIssue bi WHERE bi.student.id = :studentId AND (bi.status = 'OVERDUE' OR (bi.status = 'ISSUED' AND bi.dueDate < :today))")
+    long countOverdueByStudent(@Param("studentId") Long studentId, @Param("today") LocalDate today);
+}

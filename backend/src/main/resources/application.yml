@@ -1,0 +1,60 @@
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: advanced-library-management-system
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/library_management?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:Sunil}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 15
+      minimum-idle: 5
+      idle-timeout: 300000
+      connection-timeout: 20000
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQLDialect
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:DefaultSuperSecretKeyForLibraryManagementSystemMinimum32BytesLength!}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  library:
+    name: ${LIBRARY_NAME:Apex Central Academic Library}
+    address: ${LIBRARY_ADDRESS:Knowledge Park III, Institutional Area, Greater Noida, UP - 201306}
+    fine-per-day: ${FINE_PER_DAY:10.00}
+    default-issue-days: ${DEFAULT_ISSUE_DAYS:14}
+    max-books-per-student: ${MAX_BOOKS_PER_STUDENT:4}
+  admin-seed:
+    email: ${ADMIN_SEED_EMAIL:admin@library.edu}
+    password: ${ADMIN_SEED_PASSWORD:Admin@Library2026!}
+    name: ${ADMIN_SEED_NAME:Chief Administrator}
+  librarian-seed:
+    email: ${LIBRARIAN_SEED_EMAIL:librarian@library.edu}
+    password: ${LIBRARIAN_SEED_PASSWORD:Librarian@2026!}
+    name: ${LIBRARIAN_SEED_NAME:Head Librarian}
+  gateway:
+    key-id: ${GATEWAY_KEY_ID:}
+    key-secret: ${GATEWAY_KEY_SECRET:}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method

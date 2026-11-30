@@ -1,0 +1,12 @@
+target/
+backend/target/
+.env
+*.log
+.idea/
+*.iml
+.vscode/
+.DS_Store
+*.class
+*.jar
+.maven/
+maven/
