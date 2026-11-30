@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analytics & Reports - Library System</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+  <link href="assets/css/main.css" rel="stylesheet">
+  <link href="css/main.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+  <nav class="navbar navbar-expand-lg navbar-dark bg-primary sticky-top shadow-sm">
+    <div class="container-fluid px-4">
+      <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="index.html">
+        <i class="fa-solid fa-book-open-reader fs-4"></i>
+        <span>Apex Library Portal</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navContent">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="navContent">
+        <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+          <li class="nav-item"><a class="nav-link" href="admin-dashboard.html"><i class="fa-solid fa-gauge me-1"></i> Dashboard</a></li>
+          <li class="nav-item"><a class="nav-link" href="books.html"><i class="fa-solid fa-book me-1"></i> Books</a></li>
+          <li class="nav-item"><a class="nav-link" href="students.html"><i class="fa-solid fa-user-graduate me-1"></i> Students</a></li>
+          <li class="nav-item"><a class="nav-link" href="issue-books.html"><i class="fa-solid fa-hand-holding-hand me-1"></i> Issue Desk</a></li>
+          <li class="nav-item"><a class="nav-link" href="return-books.html"><i class="fa-solid fa-rotate-left me-1"></i> Return Desk</a></li>
+          <li class="nav-item"><a class="nav-link" href="payments.html"><i class="fa-solid fa-credit-card me-1"></i> Payments</a></li>
+          <li class="nav-item"><a class="nav-link" href="receipts.html"><i class="fa-solid fa-receipt me-1"></i> Receipts</a></li>
+          <li class="nav-item"><a class="nav-link active" href="reports.html"><i class="fa-solid fa-chart-line me-1"></i> Reports</a></li>
+        </ul>
+        <div class="d-flex align-items-center gap-3">
+          <button class="btn btn-outline-light btn-sm" onclick="AuthGuard.logout()"><i class="fa-solid fa-arrow-right-from-bracket me-1"></i> Logout</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container-fluid px-4 py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
+      <div>
+        <h2 class="h3 fw-bold mb-1"><i class="fa-solid fa-chart-pie text-primary me-2"></i>Circulation Reports & Analytics</h2>
+        <p class="text-muted mb-0">Generate institutional audit reports and export data to CSV spreadsheets.</p>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary" onclick="loadReportData()"><i class="fa-solid fa-arrows-rotate me-1"></i> Refresh</button>
+      </div>
+    </div>
+
+    <!-- Quick Stats Cards -->
+    <div class="row g-4 mb-4">
+      <div class="col-md-3">
+        <div class="card shadow-sm border-0 border-start border-primary border-4">
+          <div class="card-body">
+            <h6 class="text-muted text-uppercase small fw-bold">Total Catalog Titles</h6>
+            <h3 class="fw-bold mb-0" id="repTotalBooks">0</h3>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card shadow-sm border-0 border-start border-success border-4">
+          <div class="card-body">
+            <h6 class="text-muted text-uppercase small fw-bold">Currently Issued Books</h6>
+            <h3 class="fw-bold mb-0 text-success" id="repIssuedBooks">0</h3>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card shadow-sm border-0 border-start border-danger border-4">
+          <div class="card-body">
+            <h6 class="text-muted text-uppercase small fw-bold">Overdue Delinquencies</h6>
+            <h3 class="fw-bold mb-0 text-danger" id="repOverdueBooks">0</h3>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card shadow-sm border-0 border-start border-warning border-4">
+          <div class="card-body">
+            <h6 class="text-muted text-uppercase small fw-bold">Total Fees Collected</h6>
+            <h3 class="fw-bold mb-0 text-warning" id="repTotalRevenue">₹0.00</h3>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Export Action Cards -->
+    <div class="row g-4">
+      <div class="col-md-4">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body text-center p-4">
+            <i class="fa-solid fa-file-csv fs-1 text-primary mb-3"></i>
+            <h5 class="fw-bold">Book Catalog Report</h5>
+            <p class="text-muted small">Export full inventory including ISBN, Title, Author, Category, and Stock Quantity.</p>
+            <button class="btn btn-outline-primary w-100" onclick="exportBooksCsv()">
+              <i class="fa-solid fa-download me-1"></i> Download Books CSV
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body text-center p-4">
+            <i class="fa-solid fa-file-csv fs-1 text-success mb-3"></i>
+            <h5 class="fw-bold">Circulation Loans Report</h5>
+            <p class="text-muted small">Export all active, returned, and overdue borrowing transactions with borrower info.</p>
+            <button class="btn btn-outline-success w-100" onclick="exportIssuesCsv()">
+              <i class="fa-solid fa-download me-1"></i> Download Loans CSV
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body text-center p-4">
+            <i class="fa-solid fa-file-csv fs-1 text-warning mb-3"></i>
+            <h5 class="fw-bold">Financial Collections Report</h5>
+            <p class="text-muted small">Export counter collections ledger with receipt numbers, amounts, and payment methods.</p>
+            <button class="btn btn-outline-warning text-dark w-100" onclick="exportPaymentsCsv()">
+              <i class="fa-solid fa-download me-1"></i> Download Financial CSV
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="js/api.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      AuthGuard.requireAnyRole(['ROLE_ADMIN', 'ROLE_LIBRARIAN']);
+      loadReportData();
+    });
+
+    async function loadReportData() {
+      try {
+        const stats = await ApiClient.get('/api/admin/dashboard');
+        document.getElementById('repTotalBooks').innerText = stats.totalBookTitles || 0;
+        document.getElementById('repIssuedBooks').innerText = stats.issuedBooks || 0;
+        document.getElementById('repOverdueBooks').innerText = stats.overdueBooks || 0;
+        document.getElementById('repTotalRevenue').innerText = `₹${(stats.totalRevenue || 0).toFixed(2)}`;
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function exportBooksCsv() {
+      try {
+        const books = await ApiClient.get('/api/public/books');
+        let csv = 'ISBN,Title,Author,Category,Total Quantity,Available Quantity,Shelf\n';
+        books.forEach(b => {
+          csv += `"${b.isbn}","${b.title}","${b.author}","${b.categoryName || ''}",${b.quantity},${b.availableQuantity},"${b.shelfLocation || ''}"\n`;
+        });
+        downloadBlobCsv(csv, 'Library-Books-Catalog.csv');
+      } catch (err) {
+        ApiClient.showToast('Failed to export books: ' + err.message, 'error');
+      }
+    }
+
+    async function exportIssuesCsv() {
+      try {
+        const issues = await ApiClient.get('/api/librarian/issues');
+        let csv = 'Issue ID,Book Title,ISBN,Student Name,Student Code,Issue Date,Due Date,Status,Late Days\n';
+        issues.forEach(i => {
+          csv += `${i.id},"${i.bookTitle}","${i.bookIsbn}","${i.studentName}","${i.studentCode}","${i.issueDate || ''}","${i.dueDate || ''}","${i.status}",${i.overdueDays || 0}\n`;
+        });
+        downloadBlobCsv(csv, 'Circulation-Loans-Report.csv');
+      } catch (err) {
+        ApiClient.showToast('Failed to export issues: ' + err.message, 'error');
+      }
+    }
+
+    async function exportPaymentsCsv() {
+      try {
+        const payments = await ApiClient.get('/api/librarian/payments');
+        let csv = 'Receipt No,Student Name,Student Code,Payment Type,Method,Amount,Txn Reference,Date,Status\n';
+        payments.forEach(p => {
+          csv += `"${p.receiptNumber || ''}","${p.studentName}","${p.studentCode}","${p.paymentType}","${p.paymentMethod}",${p.amount},"${p.transactionReference || ''}","${p.paymentDate || ''}","${p.status}"\n`;
+        });
+        downloadBlobCsv(csv, 'Financial-Collections-Ledger.csv');
+      } catch (err) {
+        ApiClient.showToast('Failed to export payments: ' + err.message, 'error');
+      }
+    }
+
+    function downloadBlobCsv(csvContent, filename) {
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      ApiClient.showToast(`Exported ${filename}`, 'success');
+    }
+  </script>
+</body>
+</html>
