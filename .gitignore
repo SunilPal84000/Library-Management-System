@@ -1,6 +1,9 @@
 target/
 backend/target/
 .env
+.env.*
+!.env.example
+logs/
 *.log
 .idea/
 *.iml
@@ -8,5 +11,7 @@ backend/target/
 .DS_Store
 *.class
 *.jar
+*.pem
+*.key
 .maven/
 maven/

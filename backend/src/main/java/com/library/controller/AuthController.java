@@ -30,6 +30,9 @@ public class AuthController {
     private final ActivityLogService activityLogService;
     private final JwtProperties jwtProperties;
 
+    @org.springframework.beans.factory.annotation.Value("${app.security.cookie-secure:false}")
+    private boolean cookieSecure;
+
     public AuthController(AuthService authService, ActivityLogService activityLogService, JwtProperties jwtProperties) {
         this.authService = authService;
         this.activityLogService = activityLogService;
@@ -107,7 +110,7 @@ public class AuthController {
     private void setJwtCookie(HttpServletRequest req, HttpServletResponse res, String token, Duration maxAge) {
         ResponseCookie cookie = ResponseCookie.from(JwtAuthenticationFilter.JWT_COOKIE_NAME, token)
                 .httpOnly(true)
-                .secure(req.isSecure())
+                .secure(cookieSecure || req.isSecure())
                 .sameSite("Lax")
                 .path("/")
                 .maxAge(maxAge)

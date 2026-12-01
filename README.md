@@ -108,7 +108,10 @@ Or from the project root on Windows:
 .\start.ps1
 ```
 Backend API runs at **`http://localhost:8080`**  
-Swagger UI runs at **`http://localhost:8080/swagger-ui.html`**
+Health endpoint runs at **`http://localhost:8080/actuator/health`**  
+Swagger UI (enabled in `dev` profile) runs at **`http://localhost:8080/swagger-ui.html`**
+
+For **Production Deployment** (separate `prod` profile, MySQL hardening, Docker Compose, Nginx config, and verification steps), see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
 
 ---
 

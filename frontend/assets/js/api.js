@@ -1,6 +1,10 @@
 // Centralized API Client using HttpOnly Cookie JWT Authentication + Double-Submit CSRF Protection
-const API_HOST = window.localStorage.getItem('api_host')
-  || (window.location.port === '8080' ? '' : 'http://localhost:8080');
+const isLocalStaticDevPort = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  && window.location.port
+  && !['80', '443', '8080'].includes(window.location.port);
+const API_HOST = window.API_HOST
+  || window.localStorage.getItem('api_host')
+  || (isLocalStaticDevPort ? 'http://localhost:8080' : '');
 
 const API = {
   baseUrl: `${API_HOST}/api`,
