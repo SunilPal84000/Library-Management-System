@@ -21,6 +21,7 @@ public class DataInitializer implements CommandLineRunner {
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
     private final LibrarianRepository librarianRepository;
+    private final StudentRepository studentRepository;
     private final CategoryRepository categoryRepository;
     private final BookRepository bookRepository;
     private final LibrarySettingRepository settingRepository;
@@ -40,13 +41,19 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${app.librarian-seed.name:Head Librarian}")
     private String librarianName;
 
+    @Value("${app.student-seed.email:student@library.edu}")
+    private String studentEmail;
+    @Value("${app.student-seed.password:Student@2026!}")
+    private String studentPassword;
+
     public DataInitializer(RoleRepository roleRepository, UserRepository userRepository,
-                           LibrarianRepository librarianRepository, CategoryRepository categoryRepository,
-                           BookRepository bookRepository, LibrarySettingRepository settingRepository,
-                           PasswordEncoder passwordEncoder) {
+                           LibrarianRepository librarianRepository, StudentRepository studentRepository,
+                           CategoryRepository categoryRepository, BookRepository bookRepository,
+                           LibrarySettingRepository settingRepository, PasswordEncoder passwordEncoder) {
         this.roleRepository = roleRepository;
         this.userRepository = userRepository;
         this.librarianRepository = librarianRepository;
+        this.studentRepository = studentRepository;
         this.categoryRepository = categoryRepository;
         this.bookRepository = bookRepository;
         this.settingRepository = settingRepository;
@@ -61,6 +68,7 @@ public class DataInitializer implements CommandLineRunner {
         seedCategoriesAndBooks();
         seedAdminUser();
         seedLibrarianUser();
+        seedStudentUser();
     }
 
     private void seedRoles() {
@@ -175,6 +183,31 @@ public class DataInitializer implements CommandLineRunner {
             librarian.setDesignation("Head of Acquisitions");
             librarianRepository.save(librarian);
             log.info("Initialized default Librarian: {}", librarianEmail);
+        }
+    }
+
+    private void seedStudentUser() {
+        if (!userRepository.existsByEmailIgnoreCase(studentEmail)) {
+            Role studentRole = roleRepository.findByName(RoleName.ROLE_STUDENT).orElseThrow();
+            User user = new User();
+            user.setEmail(studentEmail.toLowerCase().trim());
+            user.setPasswordHash(passwordEncoder.encode(studentPassword));
+            user.setFirstName("Aarav");
+            user.setLastName("Verma");
+            user.setActive(true);
+            user.setRoles(Set.of(studentRole));
+            user = userRepository.save(user);
+
+            Student student = new Student();
+            student.setUser(user);
+            student.setStudentCode("STU20260001");
+            student.setPhone("+91 9811223344");
+            student.setDepartment("Computer Science");
+            student.setSemester("4th Semester");
+            student.setAddress("Campus Hostel Block A, Room 108");
+            student.setMembershipStatus(MembershipStatus.ACTIVE);
+            studentRepository.save(student);
+            log.info("Initialized sample Student: {}", studentEmail);
         }
     }
 }
