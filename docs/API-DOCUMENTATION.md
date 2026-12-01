@@ -4,7 +4,7 @@
 **Swagger Interactive UI:** `http://localhost:8080/swagger-ui.html`  
 **OpenAPI 3 JSON Schema:** `http://localhost:8080/v3/api-docs`  
 
-All protected endpoints require a Bearer JWT token:
+All protected endpoints accept either an **`HttpOnly` JWT cookie (`LMS_ACCESS_TOKEN`) + `X-XSRF-TOKEN` header** (browser clients) or a Bearer JWT token:
 ```http
 Authorization: Bearer <jwt_token>
 ```
@@ -12,12 +12,13 @@ Authorization: Bearer <jwt_token>
 ---
 
 ## 🔐 1. Authentication (`/api/auth`)
-- `POST /api/auth/login` — Authenticate with email/password (`200 OK` / `401 Unauthorized`)
+- `GET /api/auth/csrf` — Issue `XSRF-TOKEN` cookie & CSRF token for cookie-authenticated sessions (`200 OK`)
+- `POST /api/auth/login` — Authenticate with email/password & set `HttpOnly` JWT cookie (`200 OK` / `401 Unauthorized`)
 - `POST /api/auth/register` — Student self-registration (`201 Created` / `400 Bad Request`)
 - `GET /api/auth/me` — Get current authenticated user info & roles (`200 OK` / `401 Unauthorized`)
-- `POST /api/auth/logout` — Log sign-out activity (`200 OK`)
-- `POST /api/auth/forgot-password` — Generate password reset token (`200 OK`)
-- `POST /api/auth/reset-password` — Reset password using token (`200 OK` / `400 Bad Request`)
+- `POST /api/auth/logout` — Clear `HttpOnly` JWT cookie & log sign-out activity (`200 OK`)
+- `POST /api/auth/forgot-password` — Generate SHA-256-hashed password reset token (`200 OK`)
+- `POST /api/auth/reset-password` — Reset password using reset token (`200 OK` / `400 Bad Request`)
 
 ---
 
@@ -75,8 +76,13 @@ Authorization: Bearer <jwt_token>
 
 ---
 
-## 💳 7. Fees & Payments
-- `POST /api/librarian/payments` — Record Cash/UPI/Manual payment with duplicate prevention & auto-receipt (`201 Created`)
+## 💳 7. Fees, Payments & Gateway
+- `GET /api/payments/gateway-status` — Check whether real online gateway credentials are configured (`200 OK`)
+- `POST /api/payments/gateway/order` — Initiate a `PENDING` online gateway order when real credentials are configured (`201 Created` / `400 Bad Request`)
+- `POST /api/payments/gateway/verify` — Verify gateway HMAC-SHA256 signature before marking `SUCCESS` & issuing receipt (`200 OK` / `400 Bad Request`)
+- `POST /api/librarian/payments` — Record counter `CASH`/`UPI` payment (`SUCCESS` when verified with reference, or `PENDING` when `confirmed=false`) (`201 Created`)
+- `POST /api/librarian/payments/{id}/confirm` — Confirm a `PENDING` counter payment and issue receipt (`200 OK` / `400 Bad Request`)
+- `POST /api/librarian/payments/{id}/fail` — Mark a `PENDING` payment `FAILED` without generating a receipt (`200 OK`)
 - `GET /api/librarian/payments` — List all payments (`200 OK`)
 - `GET /api/student/my-payments` — Student payment history (`ROLE_STUDENT`)
 
@@ -103,7 +109,9 @@ Authorization: Bearer <jwt_token>
 
 ---
 
-## ⚙️ Dashboards, Audit & Settings
+## ⚙️ Dashboards, Audit, Settings & Health
 - `GET /api/admin/dashboard` / `GET /api/librarian/dashboard` / `GET /api/student/dashboard`
 - `GET /api/admin/activity-logs`
 - `GET /api/admin/settings` / `PUT /api/admin/settings/{key}`
+- `GET /actuator/health` / `GET /actuator/health/liveness` / `GET /actuator/health/readiness` — System & MySQL health probes (`200 OK`)
+- `GET /actuator/info` — Application metadata (`ROLE_ADMIN`)
