@@ -1,10 +1,9 @@
-// Auth Guard & Role Router
+// Auth Guard & Role Router backed by HttpOnly Cookie Session Verification (/api/auth/me)
 const AuthGuard = {
   checkAccess(allowedRoles = []) {
-    const token = API.getToken();
     const user = API.getCurrentUser();
 
-    if (!token || !user) {
+    if (!user) {
       window.location.href = 'login.html';
       return false;
     }
@@ -23,6 +22,17 @@ const AuthGuard = {
     const roleEl = document.getElementById('nav-user-role');
     if (nameEl) nameEl.textContent = user.fullName || user.email;
     if (roleEl) roleEl.textContent = (user.roles || []).join(', ').replace(/ROLE_/g, '');
+
+    // Verify HttpOnly cookie session asynchronously with backend
+    API.get('/auth/me').then(me => {
+      API.setCurrentUser(me);
+      if (allowedRoles.length > 0 && !allowedRoles.some(r => me.roles && me.roles.includes(r))) {
+        this.redirectToRoleHome(me);
+      }
+    }).catch(() => {
+      API.clearSession();
+      window.location.href = 'login.html';
+    });
 
     return true;
   },
@@ -52,8 +62,14 @@ const AuthGuard = {
     }
   },
 
-  logout() {
-    API.clearSession();
-    window.location.href = 'login.html';
+  async logout() {
+    try {
+      await API.post('/auth/logout', {});
+    } catch (e) {
+      console.warn('Logout call error:', e);
+    } finally {
+      API.clearSession();
+      window.location.href = 'login.html';
+    }
   }
 };

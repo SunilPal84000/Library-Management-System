@@ -1,47 +1,79 @@
-// Centralized API Client with JWT Bearer Token Injection and Interception
+// Centralized API Client using HttpOnly Cookie JWT Authentication + Double-Submit CSRF Protection
 const API_HOST = window.localStorage.getItem('api_host')
   || (window.location.port === '8080' ? '' : 'http://localhost:8080');
 
 const API = {
   baseUrl: `${API_HOST}/api`,
 
-  getToken() {
-    return localStorage.getItem('jwt_token');
+  getCookie(name) {
+    const match = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1') + '=([^;]*)'));
+    return match ? decodeURIComponent(match[1]) : null;
   },
 
-  setToken(token) {
-    localStorage.setItem('jwt_token', token);
+  async ensureCsrfToken() {
+    let token = this.getCookie('XSRF-TOKEN');
+    if (!token) {
+      try {
+        const res = await fetch(`${this.baseUrl}/auth/csrf`, {
+          method: 'GET',
+          credentials: 'include'
+        });
+        if (res.ok) {
+          const body = await res.json();
+          token = this.getCookie('XSRF-TOKEN') || body.token;
+        }
+      } catch (e) {
+        console.warn('CSRF initialization warning:', e);
+      }
+    }
+    return token;
   },
 
+  // Only non-sensitive display metadata (name, roles, student code) is cached in localStorage;
+  // JWT authentication credential is stored strictly in an HttpOnly cookie by the backend.
   getCurrentUser() {
     const raw = localStorage.getItem('user_data');
     return raw ? JSON.parse(raw) : null;
   },
 
   setCurrentUser(data) {
-    localStorage.setItem('user_data', JSON.stringify(data));
+    const safeProfile = {
+      email: data.email,
+      fullName: data.fullName,
+      roles: data.roles,
+      userId: data.userId,
+      profileId: data.profileId,
+      code: data.code
+    };
+    localStorage.setItem('user_data', JSON.stringify(safeProfile));
   },
 
   clearSession() {
-    localStorage.removeItem('jwt_token');
     localStorage.removeItem('user_data');
+    localStorage.removeItem('jwt_token'); // clean up any legacy token key
   },
 
   async request(endpoint, options = {}) {
+    const method = (options.method || 'GET').toUpperCase();
     const headers = options.headers || {};
-    const token = this.getToken();
-
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
 
     if (!(options.body instanceof FormData) && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
 
+    // Attach CSRF header for state-changing methods
+    if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) {
+      const xsrf = await this.ensureCsrfToken();
+      if (xsrf) {
+        headers['X-XSRF-TOKEN'] = xsrf;
+      }
+    }
+
     const config = {
       ...options,
-      headers
+      method,
+      headers,
+      credentials: 'include' // Always send HttpOnly JWT cookie & CSRF cookie
     };
 
     try {
@@ -53,7 +85,7 @@ const API = {
         if (!path.endsWith('login.html') && !path.endsWith('register.html') && !path.endsWith('index.html') && path !== '/') {
           window.location.href = 'login.html';
         }
-        throw new Error('Authentication expired. Please log in again.');
+        throw new Error('Authentication required or session expired. Please log in.');
       }
 
       if (response.status === 204) {
@@ -63,7 +95,7 @@ const API = {
       const contentType = response.headers.get('content-type');
       if (contentType && contentType.includes('application/pdf')) {
         if (!response.ok) {
-          throw new Error('Failed to generate PDF receipt.');
+          throw new Error('Failed to generate PDF document.');
         }
         return await response.blob();
       }

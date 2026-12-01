@@ -1,5 +1,7 @@
 package com.library.security;
 
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,22 +11,33 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
+import java.util.Set;
 
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "TRACE", "OPTIONS");
+    private static final Set<String> CSRF_EXEMPT_PATHS = Set.of(
+            "/api/auth/login",
+            "/api/auth/register",
+            "/api/auth/forgot-password",
+            "/api/auth/reset-password"
+    );
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
@@ -34,37 +47,99 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        CookieCsrfTokenRepository csrfRepo = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfRepo.setCookiePath("/");
+        CsrfTokenRequestAttributeHandler csrfHandler = new CsrfTokenRequestAttributeHandler();
+        csrfHandler.setCsrfRequestAttributeName(null);
+
+        // Enforce CSRF protection on all state-changing browser requests authenticated via HttpOnly JWT cookie
+        RequestMatcher csrfProtectionMatcher = request -> {
+            if (SAFE_METHODS.contains(request.getMethod())) {
+                return false;
+            }
+            String uri = request.getRequestURI();
+            if (CSRF_EXEMPT_PATHS.contains(uri)) {
+                return false;
+            }
+            // Enforce CSRF when request uses cookie auth (no explicit Bearer header)
+            String authHeader = request.getHeader("Authorization");
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                return false;
+            }
+            Cookie[] cookies = request.getCookies();
+            if (cookies != null) {
+                for (Cookie c : cookies) {
+                    if (JwtAuthenticationFilter.JWT_COOKIE_NAME.equals(c.getName())) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        };
+
         http
-                .csrf(AbstractHttpConfigurer::disable)
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfRepo)
+                        .csrfTokenRequestHandler(csrfHandler)
+                        .requireCsrfProtectionMatcher(csrfProtectionMatcher))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) -> {
+                            if (isHtmlPageRequest(req)) {
+                                res.sendRedirect("/login.html");
+                                return;
+                            }
                             res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             res.setContentType("application/json");
                             res.getWriter().write("{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Authentication required\"}");
                         })
                         .accessDeniedHandler((req, res, e) -> {
+                            if (isHtmlPageRequest(req)) {
+                                res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                                res.setContentType("text/html;charset=UTF-8");
+                                res.getWriter().write("<h3>403 Forbidden</h3><p>You do not have permission to access this portal page.</p><a href='/login.html'>Go to Login</a>");
+                                return;
+                            }
                             res.setStatus(HttpServletResponse.SC_FORBIDDEN);
                             res.setContentType("application/json");
                             res.getWriter().write("{\"status\":403,\"error\":\"Forbidden\",\"message\":\"Access denied\"}");
                         }))
                 .authorizeHttpRequests(auth -> auth
-                        // Public Web UI and static assets
-                        .requestMatchers("/", "/*.html", "/css/**", "/js/**", "/assets/**", "/components/**", "/favicon.ico").permitAll()
+                        // Public HTML pages and static assets
+                        .requestMatchers("/", "/index.html", "/login.html", "/register.html",
+                                "/assets/**", "/components/**", "/favicon.ico").permitAll()
+                        // Role-protected HTML pages
+                        .requestMatchers("/admin-dashboard.html").hasRole("ADMIN")
+                        .requestMatchers("/librarian-dashboard.html", "/books.html", "/students.html",
+                                "/issue-books.html", "/return-books.html", "/payments.html", "/reports.html").hasAnyRole("ADMIN", "LIBRARIAN")
+                        .requestMatchers("/student-dashboard.html").hasRole("STUDENT")
+                        .requestMatchers("/receipts.html").authenticated()
                         // Swagger & OpenAPI
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        // Public APIs
-                        .requestMatchers("/api/auth/**").permitAll()
+                        // Public Authentication & Catalog APIs
+                        .requestMatchers("/api/auth/login", "/api/auth/register",
+                                "/api/auth/forgot-password", "/api/auth/reset-password",
+                                "/api/auth/csrf", "/api/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/public/**").permitAll()
-                        // Role-specific endpoints
+                        // Protected APIs
+                        .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/librarian/**").hasAnyRole("ADMIN", "LIBRARIAN")
+                        .requestMatchers("/api/librarian/**", "/api/reports/**").hasAnyRole("ADMIN", "LIBRARIAN")
                         .requestMatchers("/api/student/**").hasRole("STUDENT")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    private boolean isHtmlPageRequest(HttpServletRequest req) {
+        String uri = req.getRequestURI();
+        if (uri != null && uri.startsWith("/api/")) {
+            return false;
+        }
+        String accept = req.getHeader("Accept");
+        return (uri != null && uri.endsWith(".html")) || (accept != null && accept.contains("text/html"));
     }
 
     @Bean
@@ -80,10 +155,10 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of("*"));
+        config.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-        config.setAllowCredentials(false);
+        config.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;

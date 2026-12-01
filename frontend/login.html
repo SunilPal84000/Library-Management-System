@@ -12,7 +12,7 @@
 
   <div class="auth-card">
     <div class="text-center mb-4">
-      <i class="bi bi-book-half fs-1 text-primary"></i>
+      <img src="assets/images/library-logo.svg" alt="Apex Library Logo" width="48" height="48">
       <h3 class="fw-bold mt-2 mb-1">Apex Central Library</h3>
       <p class="text-secondary small">Sign in to your portal account</p>
     </div>
@@ -48,7 +48,7 @@
     </div>
   </div>
 
-  <!-- Forgot Password Modal -->
+  <!-- Forgot & Reset Password Modal -->
   <div class="modal fade" id="forgotModal" tabindex="-1">
     <div class="modal-dialog">
       <div class="modal-content">
@@ -57,16 +57,35 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body">
-          <p class="small text-muted">Enter your registered email address to receive password reset instructions.</p>
-          <div class="mb-3">
-            <label class="form-label small fw-medium">Email Address</label>
-            <input type="email" id="forgotEmail" class="form-control" placeholder="user@library.edu" required>
+          <!-- Step 1: Request Reset Token -->
+          <div id="forgotStep1">
+            <p class="small text-muted">Step 1: Enter your registered email address to generate a secure password reset token.</p>
+            <div class="mb-3">
+              <label class="form-label small fw-medium">Email Address</label>
+              <input type="email" id="forgotEmail" class="form-control" placeholder="user@library.edu" required>
+            </div>
+            <button type="button" id="forgotBtn" class="btn btn-primary w-100">Generate Reset Token</button>
           </div>
-          <div id="resetResult" class="alert d-none small"></div>
+
+          <div id="resetResult" class="alert d-none small mt-3"></div>
+
+          <!-- Step 2: Enter Token & New Password -->
+          <hr class="my-3">
+          <div id="forgotStep2">
+            <p class="small text-muted mb-2">Step 2: Paste your reset token and set a new password.</p>
+            <div class="mb-2">
+              <label class="form-label small fw-medium">Reset Token</label>
+              <input type="text" id="resetTokenInput" class="form-control font-monospace" placeholder="Paste reset token here">
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-medium">New Password (min 6 chars)</label>
+              <input type="password" id="resetNewPassword" class="form-control" minlength="6" placeholder="Enter new password">
+            </div>
+            <button type="button" id="resetConfirmBtn" class="btn btn-success w-100">Reset Password</button>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-          <button type="button" id="forgotBtn" class="btn btn-primary">Send Instructions</button>
         </div>
       </div>
     </div>
@@ -76,6 +95,11 @@
   <script src="assets/js/api.js"></script>
   <script src="assets/js/auth.js"></script>
   <script>
+    // Ensure CSRF cookie is initialized on login page load
+    document.addEventListener('DOMContentLoaded', () => {
+      API.ensureCsrfToken();
+    });
+
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = document.getElementById('email').value.trim();
@@ -88,10 +112,10 @@
 
       try {
         const response = await API.post('/auth/login', { email, password });
-        API.setToken(response.token);
         API.setCurrentUser(response);
+        await API.ensureCsrfToken();
         Toast.show(`Welcome back, ${response.fullName}! Redirecting...`, 'success');
-        setTimeout(() => AuthGuard.redirectToRoleHome(response), 1000);
+        setTimeout(() => AuthGuard.redirectToRoleHome(response), 800);
       } catch (err) {
         Toast.show(err.message, 'danger');
         btn.disabled = false;
@@ -103,17 +127,46 @@
       const email = document.getElementById('forgotEmail').value.trim();
       const alertBox = document.getElementById('resetResult');
       if (!email) {
-        alert('Please provide your email address.');
+        Toast.show('Please provide your email address.', 'warning');
         return;
       }
 
       try {
         const res = await API.post('/auth/forgot-password', { email });
-        alertBox.className = 'alert alert-success small mt-2';
+        alertBox.className = 'alert alert-success small mt-3';
         alertBox.textContent = res.message;
         alertBox.classList.remove('d-none');
+
+        // Auto-populate token field if returned for development convenience
+        const parts = res.message.split('token generated: ');
+        if (parts.length === 2) {
+          document.getElementById('resetTokenInput').value = parts[1].trim();
+        }
       } catch (err) {
-        alertBox.className = 'alert alert-danger small mt-2';
+        alertBox.className = 'alert alert-danger small mt-3';
+        alertBox.textContent = err.message;
+        alertBox.classList.remove('d-none');
+      }
+    });
+
+    document.getElementById('resetConfirmBtn').addEventListener('click', async () => {
+      const token = document.getElementById('resetTokenInput').value.trim();
+      const newPassword = document.getElementById('resetNewPassword').value;
+      const alertBox = document.getElementById('resetResult');
+
+      if (!token || newPassword.length < 6) {
+        Toast.show('Valid token and password (min 6 characters) are required.', 'warning');
+        return;
+      }
+
+      try {
+        const res = await API.post('/auth/reset-password', { token, newPassword });
+        alertBox.className = 'alert alert-success small mt-3';
+        alertBox.textContent = res.message;
+        alertBox.classList.remove('d-none');
+        Toast.show('Password updated! You can now sign in.', 'success');
+      } catch (err) {
+        alertBox.className = 'alert alert-danger small mt-3';
         alertBox.textContent = err.message;
         alertBox.classList.remove('d-none');
       }

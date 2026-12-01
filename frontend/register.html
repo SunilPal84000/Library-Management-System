@@ -89,10 +89,10 @@
 
       try {
         const response = await API.post('/auth/register', payload);
-        API.setToken(response.token);
         API.setCurrentUser(response);
+        await API.ensureCsrfToken();
         Toast.show('Registration successful! Redirecting to Student Portal...', 'success');
-        setTimeout(() => AuthGuard.redirectToRoleHome(response), 1000);
+        setTimeout(() => AuthGuard.redirectToRoleHome(response), 800);
       } catch (err) {
         Toast.show(err.message, 'danger');
         btn.disabled = false;

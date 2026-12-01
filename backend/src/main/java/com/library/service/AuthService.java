@@ -12,7 +12,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -122,21 +126,22 @@ public class AuthService {
         var userOpt = userRepository.findByEmailIgnoreCase(request.email().trim());
         if (userOpt.isPresent()) {
             User user = userOpt.get();
-            String token = UUID.randomUUID().toString();
+            String rawToken = UUID.randomUUID().toString();
             PasswordResetToken resetToken = new PasswordResetToken();
             resetToken.setUser(user);
-            resetToken.setTokenHash(token);
+            resetToken.setTokenHash(hashToken(rawToken));
             resetToken.setExpiryDate(LocalDateTime.now().plusHours(1));
             resetTokenRepository.save(resetToken);
-            // In a production system with SMTP, send resetToken via email here
-            return new AuthDtos.MessageResponse("Password reset token generated: " + token);
+            // In a production deployment with SMTP, send rawToken via email instead of returning it
+            return new AuthDtos.MessageResponse("Password reset token generated: " + rawToken);
         }
         return new AuthDtos.MessageResponse("If the email is registered, password reset instructions have been generated.");
     }
 
     @Transactional
     public AuthDtos.MessageResponse resetPassword(AuthDtos.ResetPasswordRequest request) {
-        PasswordResetToken resetToken = resetTokenRepository.findByTokenHash(request.token().trim())
+        String tokenHash = hashToken(request.token().trim());
+        PasswordResetToken resetToken = resetTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new BadRequestException("Invalid or expired password reset token."));
 
         if (resetToken.isUsed() || resetToken.isExpired()) {
@@ -151,6 +156,16 @@ public class AuthService {
         resetTokenRepository.save(resetToken);
 
         return new AuthDtos.MessageResponse("Password has been reset successfully. You can now login with your new password.");
+    }
+
+    private String hashToken(String rawToken) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] encoded = digest.digest(rawToken.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(encoded);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", e);
+        }
     }
 
     public AuthDtos.AuthResponse getCurrentUser(String email) {
