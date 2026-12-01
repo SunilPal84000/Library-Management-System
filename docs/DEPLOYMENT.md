@@ -65,9 +65,15 @@ GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON library_management.* TO 'librar
 FLUSH PRIVILEGES;
 ```
 
-### B. Apply Schema & Initial Reference Data
+### B. Versioned Migrations (`Flyway`) & Manual Schema Setup
 
-Run scripts in order before starting the backend with `JPA_DDL_AUTO=validate`:
+The backend now includes **Flyway versioned migrations** (`backend/src/main/resources/db/migration/`):
+- `V1__init_schema.sql` — Creates all 15 normalized InnoDB tables (`utf8mb4_unicode_ci`).
+- `V2__seed_defaults.sql` — Seeds core security roles and default `library_settings`.
+
+On startup (including `SPRING_PROFILES_ACTIVE=prod` with `JPA_DDL_AUTO=validate`), Flyway executes pending versioned scripts and records them in `flyway_schema_history` (existing manually initialized schemas are baselined cleanly at `V1`), after which Hibernate validates the live MySQL schema.
+
+To apply scripts manually in MySQL Workbench / CLI first:
 
 ```bash
 mysql -h <DB_HOST> -u root -p library_management < database/schema.sql
