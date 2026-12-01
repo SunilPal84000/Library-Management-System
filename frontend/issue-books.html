@@ -3,18 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Issue Desk - Library System</title>
+  <title>Issue Desk - Apex Central Library</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
   <link href="assets/css/main.css" rel="stylesheet">
-  <link href="css/main.css" rel="stylesheet">
 </head>
 <body class="bg-light">
 
   <nav class="navbar navbar-expand-lg navbar-dark bg-primary sticky-top shadow-sm">
     <div class="container-fluid px-4">
       <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="index.html">
-        <i class="fa-solid fa-book-open-reader fs-4"></i>
+        <img src="assets/images/library-logo.svg" alt="Logo" width="28" height="28">
         <span>Apex Library Portal</span>
       </a>
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navContent">
@@ -22,7 +21,7 @@
       </button>
       <div class="collapse navbar-collapse" id="navContent">
         <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-          <li class="nav-item"><a class="nav-link" href="librarian-dashboard.html"><i class="fa-solid fa-gauge me-1"></i> Dashboard</a></li>
+          <li class="nav-item"><a class="nav-link" id="dashNavLink" href="librarian-dashboard.html"><i class="fa-solid fa-gauge me-1"></i> Dashboard</a></li>
           <li class="nav-item"><a class="nav-link" href="books.html"><i class="fa-solid fa-book me-1"></i> Books</a></li>
           <li class="nav-item"><a class="nav-link" href="students.html"><i class="fa-solid fa-user-graduate me-1"></i> Students</a></li>
           <li class="nav-item"><a class="nav-link active" href="issue-books.html"><i class="fa-solid fa-hand-holding-hand me-1"></i> Issue Desk</a></li>
@@ -32,6 +31,7 @@
           <li class="nav-item"><a class="nav-link" href="reports.html"><i class="fa-solid fa-chart-line me-1"></i> Reports</a></li>
         </ul>
         <div class="d-flex align-items-center gap-3">
+          <span class="text-white-50 small" id="nav-user-name">Authenticated</span>
           <button class="btn btn-outline-light btn-sm" onclick="AuthGuard.logout()"><i class="fa-solid fa-arrow-right-from-bracket me-1"></i> Logout</button>
         </div>
       </div>
@@ -40,7 +40,6 @@
 
   <div class="container-fluid px-4 py-4">
     <div class="row g-4">
-      <!-- Issue Form Column -->
       <div class="col-lg-4">
         <div class="card shadow-sm border-0 sticky-top" style="top: 80px;">
           <div class="card-header bg-white border-bottom py-3">
@@ -69,16 +68,14 @@
                 <input type="text" id="issueRemarks" class="form-control" placeholder="Optional notes...">
               </div>
               <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
-                <i class="fa-solid fa-check me-1"></i> Confirm & Issue Book
+                <i class="fa-solid fa-check me-1"></i> Confirm &amp; Issue Book
               </button>
             </form>
           </div>
         </div>
       </div>
 
-      <!-- Pending Requests and Active Issues Column -->
       <div class="col-lg-8">
-        <!-- Student Borrow Requests Card -->
         <div class="card shadow-sm border-0 mb-4">
           <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
             <h5 class="fw-bold mb-0"><i class="fa-solid fa-bell text-warning me-2"></i>Online Student Requests</h5>
@@ -103,7 +100,6 @@
           </div>
         </div>
 
-        <!-- Active Issues Card -->
         <div class="card shadow-sm border-0">
           <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
             <h5 class="fw-bold mb-0"><i class="fa-solid fa-clock-rotate-left text-primary me-2"></i>Active Issued Books</h5>
@@ -134,18 +130,18 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="assets/js/api.js"></script>
-  <script src="js/api.js"></script>
   <script src="assets/js/auth.js"></script>
-  <script src="js/auth.js"></script>
   <script>
-    document.addEventListener('DOMContentLoaded', () => {
-      AuthGuard.requireAnyRole(['ROLE_ADMIN', 'ROLE_LIBRARIAN']);
-      
-      // Set default due date to 14 days from now
+    function setDefaultDueDate() {
       const due = new Date();
       due.setDate(due.getDate() + 14);
       document.getElementById('issueDueDate').value = due.toISOString().split('T')[0];
+    }
 
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!AuthGuard.checkAccess(['ROLE_ADMIN', 'ROLE_LIBRARIAN'])) return;
+      document.getElementById('dashNavLink').href = AuthGuard.getDashboardHome();
+      setDefaultDueDate();
       loadDropdowns();
       loadCirculationData();
     });
@@ -153,16 +149,16 @@
     async function loadDropdowns() {
       try {
         const [students, books] = await Promise.all([
-          ApiClient.get('/api/librarian/students'),
-          ApiClient.get('/api/public/books')
+          API.get('/librarian/students'),
+          API.get('/public/books')
         ]);
 
         const studentSel = document.getElementById('issueStudentSelect');
-        studentSel.innerHTML = '<option value="">Choose a student...</option>' + 
+        studentSel.innerHTML = '<option value="">Choose a student...</option>' +
           students.map(s => `<option value="${s.id}">${s.studentCode} - ${s.fullName} (${s.department || 'Student'})</option>`).join('');
 
         const bookSel = document.getElementById('issueBookSelect');
-        bookSel.innerHTML = '<option value="">Choose an available title...</option>' + 
+        bookSel.innerHTML = '<option value="">Choose an available title...</option>' +
           books.filter(b => b.availableQuantity > 0).map(b => `<option value="${b.id}">${b.title} [Avail: ${b.availableQuantity}]</option>`).join('');
       } catch (err) {
         console.error(err);
@@ -172,11 +168,10 @@
     async function loadCirculationData() {
       try {
         const [activeIssues, requests] = await Promise.all([
-          ApiClient.get('/api/librarian/issues?status=ISSUED'),
-          ApiClient.get('/api/librarian/issues?status=REQUESTED')
+          API.get('/librarian/issues?status=ISSUED'),
+          API.get('/librarian/issues?status=REQUESTED')
         ]);
 
-        // Render Requests
         const reqTbody = document.getElementById('requestsTableBody');
         document.getElementById('pendingBadge').innerText = `${requests.length} Requests`;
         if (!requests.length) {
@@ -195,7 +190,6 @@
           `).join('');
         }
 
-        // Render Active Issues
         const issueTbody = document.getElementById('activeIssuesTableBody');
         if (!activeIssues.length) {
           issueTbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No active loans currently.</td></tr>';
@@ -217,7 +211,7 @@
           }).join('');
         }
       } catch (err) {
-        ApiClient.showToast('Failed to load circulation data: ' + err.message, 'error');
+        Toast.show('Failed to load circulation data: ' + err.message, 'danger');
       }
     }
 
@@ -227,27 +221,28 @@
         studentId: parseInt(document.getElementById('issueStudentSelect').value),
         bookId: parseInt(document.getElementById('issueBookSelect').value),
         dueDate: document.getElementById('issueDueDate').value,
-        remarks: document.getElementById('issueRemarks').value.trim()
+        remarks: document.getElementById('issueRemarks').value.trim() || null
       };
       try {
-        await ApiClient.post('/api/librarian/issues', payload);
-        ApiClient.showToast('Book successfully issued!', 'success');
+        await API.post('/librarian/issues', payload);
+        Toast.show('Book successfully issued!', 'success');
         document.getElementById('issueForm').reset();
+        setDefaultDueDate();
         loadDropdowns();
         loadCirculationData();
       } catch (err) {
-        ApiClient.showToast(err.message, 'error');
+        Toast.show(err.message, 'danger');
       }
     }
 
     async function approveRequest(id) {
       try {
-        await ApiClient.post(`/api/librarian/requests/${id}/approve`);
-        ApiClient.showToast('Request approved & book issued!', 'success');
+        await API.post(`/librarian/issues/${id}/approve`, {});
+        Toast.show('Request approved & book issued!', 'success');
         loadCirculationData();
         loadDropdowns();
       } catch (err) {
-        ApiClient.showToast(err.message, 'error');
+        Toast.show(err.message, 'danger');
       }
     }
 
@@ -255,11 +250,11 @@
       const reason = prompt('Reason for rejection:');
       if (reason === null) return;
       try {
-        await ApiClient.post(`/api/librarian/requests/${id}/reject`, { reason });
-        ApiClient.showToast('Request rejected', 'info');
+        await API.post(`/librarian/issues/${id}/reject`, { reason });
+        Toast.show('Request rejected', 'info');
         loadCirculationData();
       } catch (err) {
-        ApiClient.showToast(err.message, 'error');
+        Toast.show(err.message, 'danger');
       }
     }
   </script>

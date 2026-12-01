@@ -1,6 +1,9 @@
 // Centralized API Client with JWT Bearer Token Injection and Interception
+const API_HOST = window.localStorage.getItem('api_host')
+  || (window.location.port === '8080' ? '' : 'http://localhost:8080');
+
 const API = {
-  baseUrl: '/api',
+  baseUrl: `${API_HOST}/api`,
 
   getToken() {
     return localStorage.getItem('jwt_token');
@@ -32,7 +35,7 @@ const API = {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    if (!(options.body instanceof FormData)) {
+    if (!(options.body instanceof FormData) && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
 
@@ -46,8 +49,9 @@ const API = {
 
       if (response.status === 401) {
         this.clearSession();
-        if (!window.location.pathname.endsWith('login.html') && !window.location.pathname.endsWith('register.html') && !window.location.pathname.endsWith('index.html')) {
-          window.location.href = '/login.html';
+        const path = window.location.pathname;
+        if (!path.endsWith('login.html') && !path.endsWith('register.html') && !path.endsWith('index.html') && path !== '/') {
+          window.location.href = 'login.html';
         }
         throw new Error('Authentication expired. Please log in again.');
       }
@@ -58,6 +62,9 @@ const API = {
 
       const contentType = response.headers.get('content-type');
       if (contentType && contentType.includes('application/pdf')) {
+        if (!response.ok) {
+          throw new Error('Failed to generate PDF receipt.');
+        }
         return await response.blob();
       }
 
@@ -104,6 +111,18 @@ const API = {
 
   delete(endpoint) {
     return this.request(endpoint, { method: 'DELETE' });
+  },
+
+  async download(endpoint, filename) {
+    const blob = await this.get(endpoint);
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename || 'document.pdf';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
   }
 };
 
@@ -118,14 +137,17 @@ const Toast = {
       document.body.appendChild(container);
     }
 
+    const normalized = type === 'error' ? 'danger' : type;
     const toast = document.createElement('div');
-    const bgClass = type === 'success' ? 'bg-success' : (type === 'danger' ? 'bg-danger' : 'bg-warning text-dark');
-    toast.className = `toast align-items-center text-white ${bgClass} border-0 show`;
+    const bgClass = normalized === 'success'
+      ? 'bg-success text-white'
+      : (normalized === 'danger' ? 'bg-danger text-white' : (normalized === 'info' ? 'bg-info text-dark' : 'bg-warning text-dark'));
+    toast.className = `toast align-items-center ${bgClass} border-0 show`;
     toast.setAttribute('role', 'alert');
     toast.innerHTML = `
       <div class="d-flex">
         <div class="toast-body fw-medium">${message}</div>
-        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast"></button>
       </div>
     `;
 

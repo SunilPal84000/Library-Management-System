@@ -13,20 +13,24 @@ if (-not $env:JAVA_HOME) {
 
 Write-Host "[*] JAVA_HOME set to: $env:JAVA_HOME" -ForegroundColor Yellow
 
-# Check Maven wrapper
 $mvnCmd = "$PSScriptRoot\mvn.cmd"
 if (-not (Test-Path $mvnCmd)) {
     $mvnCmd = "$PSScriptRoot\.maven\apache-maven-3.9.9\bin\mvn.cmd"
 }
 
-Write-Host "[*] Web Portal will be available at: http://localhost:8080" -ForegroundColor Cyan
-Write-Host "[*] Swagger Documentation: http://localhost:8080/swagger-ui.html" -ForegroundColor Cyan
+Write-Host "[*] Backend API & Portal URL: http://localhost:8080" -ForegroundColor Cyan
+Write-Host "[*] Swagger API Docs:         http://localhost:8080/swagger-ui.html" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "Default Login Credentials:" -ForegroundColor Yellow
 Write-Host "  ADMIN:     admin@library.edu     / Admin@Library2026!" -ForegroundColor White
 Write-Host "  LIBRARIAN: librarian@library.edu / Librarian@2026!" -ForegroundColor White
-Write-Host "  STUDENT:   Register from the portal or admin/librarian registers" -ForegroundColor White
+Write-Host "  STUDENT:   Register via register.html" -ForegroundColor White
 Write-Host ""
-Write-Host "[*] Launching Spring Boot server..." -ForegroundColor Green
+Write-Host "[*] Launching Spring Boot backend from ./backend..." -ForegroundColor Green
 
-& $mvnCmd spring-boot:run
+Push-Location "$PSScriptRoot\backend"
+try {
+    & $mvnCmd spring-boot:run
+} finally {
+    Pop-Location
+}

@@ -1,121 +1,145 @@
 # 📚 Advanced Library Management System (Enterprise Edition)
 
-A full-stack, production-grade Library Management System built with **Java 21**, **Spring Boot 3.3.5**, **Spring Security 6**, **Spring Data JPA**, **MySQL 8**, **OpenPDF**, and **Bootstrap 5.3**.
+A modular, full-stack, production-oriented Library Management System with strictly separated **Frontend**, **Backend**, **Database**, and **Documentation** directories.
 
 ---
 
-## 🚀 Live Access
+## 🛠️ Tech Stack
 
-The backend application is already built and running live on:
-- **Web Application Portal:** [http://localhost:8080](http://localhost:8080)
-- **Interactive Swagger / OpenAPI UI:** [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)
-- **OpenAPI Schema Definition:** [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
-
----
-
-## 👥 Default User Roles & Credentials
-
-The system automatically initializes and seeds these accounts on first startup:
-
-| Role | Email | Password | Access / Capabilities |
-| :--- | :--- | :--- | :--- |
-| **Admin** | `admin@library.edu` | `Admin@Library2026!` | Full system control: Manage staff, categories, system settings, global payment history, audit logs, and metrics. |
-| **Librarian** | `librarian@library.edu` | `Librarian@2026!` | Circulation desk: Issue/return books, assess fines, approve borrow requests, register students, and record counter payments. |
-| **Student** | Registered via UI | User-chosen | Student portal: View borrowed books & due dates, request books, view fines, download official PDF receipts, manage profile. |
+- **Frontend (`frontend/`):** HTML5, CSS3, Bootstrap 5.3, Vanilla ES6+ JavaScript, Fetch API
+- **Backend (`backend/`):** Java 21, Spring Boot 3.3.5 (Web, Data JPA, Security, Validation), JWT (JJWT 0.12.6), OpenPDF 1.3.39, Springdoc OpenAPI 3 (Swagger), Maven
+- **Database (`database/`):** MySQL 8.0, Hibernate ORM
+- **Testing:** JUnit 5, Mockito, H2 (test scope)
 
 ---
 
-## 🛠️ Architecture & Tech Stack
-
-### Backend
-- **Java:** JDK 21 (LTS)
-- **Framework:** Spring Boot 3.3.5 (Spring Web, Spring Data JPA, Spring Security, Validation)
-- **Security:** Stateless JWT authentication (JJWT 0.12.6) with BCrypt password hashing
-- **Database:** MySQL 8.0 with InnoDB and HikariCP connection pooling
-- **Document Generation:** OpenPDF 1.3.39 for official dynamic payment receipts
-- **API Documentation:** Springdoc OpenAPI 2.6.0 (Swagger 3)
-- **Testing:** JUnit 5, Mockito
-
-### Frontend
-- **HTML5 & CSS3:** Responsive modern layout, custom glassmorphism components
-- **Bootstrap 5.3:** Responsive grid system, modals, forms, and badges
-- **JavaScript (ES6+):** Modular client with centralized Fetch API interceptor (`api.js`) and role-based Auth Guard (`auth.js`)
-
----
-
-## ⚡ How to Run the Application
-
-If you ever need to restart the application manually:
-
-### Option 1: Double-Click or Run Batch File (Windows)
-```cmd
-cd E:\JAVA
-run.bat
-```
-
-### Option 2: Run via PowerShell Startup Script
-```powershell
-cd E:\JAVA
-.\start.ps1
-```
-
-### Option 3: Run via Maven Directly
-```cmd
-cd E:\JAVA
-.\mvn.cmd spring-boot:run
-```
-
----
-
-## 🧪 Running Unit Tests
-
-All unit tests verify book stock limits, borrowing rules, overdue fine calculations, and payment processing:
-```cmd
-cd E:\JAVA
-.\mvn.cmd test
-```
-*(All 8 tests passing with 0 failures).*
-
----
-
-## 📂 Project Directory Structure
+## 📂 Complete Project Structure
 
 ```text
-E:\JAVA
-├── .env                          # Active environment variables (MySQL credentials, JWT secret)
-├── .env.example                  # Environment template
-├── pom.xml                       # Maven build descriptor with all dependencies
-├── mvn.cmd                       # Project Maven runner
-├── mvnw.cmd                      # Project Maven wrapper
-├── start.ps1                     # PowerShell automated startup script
-├── run.bat                       # Windows double-click launcher
-├── src
-│   ├── main
-│   │   ├── java/com/library/lms
-│   │   │   ├── config/           # App, JWT, Gateway properties & DataInitializer
-│   │   │   ├── controller/       # Auth, Book, User, IssueReturn, Payment, Dashboard REST controllers
-│   │   │   ├── dto/              # Strongly-typed Records and DTOs
-│   │   │   ├── entity/           # JPA entities & Enums (User, Book, Issue, Return, Fine, Payment, Receipt)
-│   │   │   ├── exception/        # GlobalExceptionHandler & custom exceptions
-│   │   │   ├── repository/       # Spring Data JPA repositories with custom JPQL queries
-│   │   │   ├── security/         # JwtService, JwtFilter, CustomUserDetailsService, SecurityConfig
-│   │   │   ├── service/          # Core business services & OpenPDF receipt engine
-│   │   │   └── LibraryManagementApplication.java
-│   │   └── resources
-│   │       ├── application.yml   # Spring Boot configurations
-│   │       └── static/           # Responsive Web UI
-│   │           ├── css/          # main.css stylesheet
-│   │           ├── js/           # api.js & auth.js
-│   │           ├── index.html    # Public Landing Page & Catalog
-│   │           ├── login.html    # Authentication Portal & Password Reset
-│   │           ├── register.html # Student Registration
-│   │           ├── admin-dashboard.html     # Administrator Portal
-│   │           ├── librarian-dashboard.html # Circulation Desk Portal
-│   │           └── student-dashboard.html   # Student Portal
-│   └── test/java/com/library/lms/service
-│       ├── BookServiceTest.java
-│       ├── IssueReturnServiceTest.java
-│       └── PaymentServiceTest.java
-└── target/
-    └── library-management-system-1.0.0.jar  # Production fat JAR
+LibraryManagementSystem/
+│
+├── frontend/
+│   ├── index.html                   # Public Catalog & Landing Page
+│   ├── login.html                   # JWT Login & Forgot Password
+│   ├── register.html                # Student Self-Registration
+│   ├── admin-dashboard.html         # Admin Portal (Books, Staff, Logs, Settings)
+│   ├── librarian-dashboard.html     # Librarian Circulation Desk
+│   ├── student-dashboard.html       # Student Portal (Loans, Requests, Receipts)
+│   ├── books.html                   # Book Catalog & Inventory Page
+│   ├── students.html                # Student Membership Directory
+│   ├── issue-books.html             # Book Issue & Request Approval Desk
+│   ├── return-books.html            # Book Return & Fine Assessment Desk
+│   ├── payments.html                # Counter Fee & Fine Payments
+│   ├── receipts.html                # Official PDF Receipts Archive
+│   ├── reports.html                 # Analytics & CSV Exports
+│   │
+│   ├── assets/
+│   │   ├── css/main.css             # Responsive Dashboard & Auth Styles
+│   │   ├── js/
+│   │   │   ├── api.js               # Fetch API Client + JWT Interceptor + Toast
+│   │   │   ├── auth.js              # Role-Based AuthGuard & Router
+│   │   │   └── components.js        # Shared Component Loader Utilities
+│   │   └── images/library-logo.svg  # Vector Brand Logo
+│   └── components/
+│       ├── navbar.html              # Reusable Top Navbar Snippet
+│       └── sidebar.html             # Reusable Sidebar Snippet
+│
+├── backend/
+│   ├── pom.xml                      # Spring Boot Maven Project & Dependencies
+│   └── src/
+│       ├── main/
+│       │   ├── java/com/library/
+│       │   │   ├── controller/      # REST API Controllers
+│       │   │   ├── service/         # Business Logic & OpenPDF Receipt Service
+│       │   │   ├── repository/      # Spring Data JPA Repositories
+│       │   │   ├── entity/          # JPA Entities & Enums
+│       │   │   ├── dto/             # Validation DTOs & Records
+│       │   │   ├── security/        # JWT Service, Filter, SecurityConfig
+│       │   │   ├── config/          # App Properties & DataInitializer
+│       │   │   ├── exception/       # GlobalExceptionHandler & Custom Exceptions
+│       │   │   └── LibraryManagementApplication.java
+│       │   └── resources/
+│       │       ├── application.properties # Spring Boot & MySQL Config
+│       │       └── db/
+│       │           ├── schema.sql
+│       │           └── seed-data.sql
+│       └── test/
+│           └── java/com/library/service/
+│               ├── BookServiceTest.java
+│               ├── IssueReturnServiceTest.java
+│               └── PaymentServiceTest.java
+│
+├── database/
+│   ├── schema.sql                   # Normalized MySQL 8 DDL (15 tables)
+│   └── seed-data.sql                # Initial Roles, Settings, Books, Admin & Librarian
+│
+├── docs/
+│   └── API-DOCUMENTATION.md         # REST API Reference & Payloads
+│
+├── .gitignore
+├── .env.example
+├── start.ps1                        # PowerShell Backend Launcher
+├── run.bat                          # Windows Batch Backend Launcher
+└── README.md
+```
+
+---
+
+## ⚡ How to Run the Project
+
+### Step 1: Configure Database (`MySQL 8.0`)
+1. Make sure MySQL 8 is running on `localhost:3306`.
+2. Optionally import schema/seed scripts manually (Hibernate also auto-creates/updates schema and `DataInitializer` seeds default accounts on startup):
+```bash
+mysql -u root -p < database/schema.sql
+mysql -u root -p < database/seed-data.sql
+```
+3. Configure `.env` (copy from `.env.example`) or adjust `backend/src/main/resources/application.properties` (`DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`).
+
+---
+
+### Step 2: Run the Backend (Spring Boot)
+```powershell
+cd backend
+..\mvn.cmd spring-boot:run
+```
+Or from the project root on Windows:
+```powershell
+.\start.ps1
+```
+Backend API runs at **`http://localhost:8080`**  
+Swagger UI runs at **`http://localhost:8080/swagger-ui.html`**
+
+---
+
+### Step 3: Run the Frontend (Separated Static Server or Directly via Backend)
+
+**Option A — Run Frontend as an Independent Server (Recommended for Development):**
+```powershell
+cd frontend
+python -m http.server 3000
+# OR with Node: npx serve . -l 3000
+```
+Open **`http://localhost:3000/index.html`** in your browser (`frontend/assets/js/api.js` automatically points API requests to `http://localhost:8080/api` with CORS enabled).
+
+**Option B — Access Directly via Backend:**
+Because `spring.web.resources.static-locations` points to `file:../frontend/`, you can also visit **`http://localhost:8080/index.html`** when running the backend without duplicating files.
+
+---
+
+## 🔑 Default Credentials
+
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| **Admin** | `admin@library.edu` | `Admin@Library2026!` |
+| **Librarian** | `librarian@library.edu` | `Librarian@2026!` |
+| **Student** | Register on `register.html` | User-defined |
+
+---
+
+## 🧪 Run Unit Tests
+
+```powershell
+cd backend
+..\mvn.cmd test
 ```

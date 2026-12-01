@@ -6,7 +6,7 @@
   <title>Administrator Dashboard - Apex Central Library</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="assets/css/main.css">
 </head>
 <body>
 
@@ -333,8 +333,8 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/api.js"></script>
-  <script src="/js/auth.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/auth.js"></script>
   <script>
     if (!AuthGuard.checkAccess(['ROLE_ADMIN'])) {
       // Stopped by guard
@@ -649,7 +649,7 @@
             <td><span class="badge bg-light text-dark">${p.paymentType}</span></td>
             <td>${new Date(p.createdAt).toLocaleDateString()}</td>
             <td>
-              ${p.receiptNumber ? `<button class="btn btn-sm btn-outline-success" onclick="downloadReceipt(${p.id})"><i class="bi bi-file-earmark-pdf"></i> Receipt</button>` : '-'}
+              ${p.receiptId ? `<button class="btn btn-sm btn-outline-success" onclick="downloadReceipt(${p.receiptId}, '${p.receiptNumber}')"><i class="bi bi-file-earmark-pdf"></i> Receipt</button>` : '-'}
             </td>
           </tr>
         `).join('');
@@ -658,17 +658,9 @@
       }
     }
 
-    async function downloadReceipt(paymentId) {
+    async function downloadReceipt(receiptId, receiptNumber) {
       try {
-        const receipts = await API.get('/librarian/receipts');
-        const r = receipts.find(item => item.paymentUuid && item.paymentUuid.includes('PAY-'));
-        const targetReceiptId = receipts[0]?.id || 1;
-        const blob = await API.get(`/receipts/${targetReceiptId}/pdf`);
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Receipt_${targetReceiptId}.pdf`;
-        a.click();
+        await API.download(`/receipts/${receiptId}/pdf`, `${receiptNumber || 'Receipt_' + receiptId}.pdf`);
       } catch (err) {
         Toast.show(err.message, 'danger');
       }

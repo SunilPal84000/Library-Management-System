@@ -5,7 +5,7 @@ const AuthGuard = {
     const user = API.getCurrentUser();
 
     if (!token || !user) {
-      window.location.href = '/login.html';
+      window.location.href = 'login.html';
       return false;
     }
 
@@ -27,24 +27,33 @@ const AuthGuard = {
     return true;
   },
 
+  getDashboardHome() {
+    const user = API.getCurrentUser();
+    if (!user || !user.roles) return 'login.html';
+    if (user.roles.includes('ROLE_ADMIN')) return 'admin-dashboard.html';
+    if (user.roles.includes('ROLE_LIBRARIAN')) return 'librarian-dashboard.html';
+    if (user.roles.includes('ROLE_STUDENT')) return 'student-dashboard.html';
+    return 'login.html';
+  },
+
   redirectToRoleHome(user) {
     if (!user || !user.roles) {
-      window.location.href = '/login.html';
+      window.location.href = 'login.html';
       return;
     }
     if (user.roles.includes('ROLE_ADMIN')) {
-      window.location.href = '/admin-dashboard.html';
+      window.location.href = 'admin-dashboard.html';
     } else if (user.roles.includes('ROLE_LIBRARIAN')) {
-      window.location.href = '/librarian-dashboard.html';
+      window.location.href = 'librarian-dashboard.html';
     } else if (user.roles.includes('ROLE_STUDENT')) {
-      window.location.href = '/student-dashboard.html';
+      window.location.href = 'student-dashboard.html';
     } else {
-      window.location.href = '/login.html';
+      window.location.href = 'login.html';
     }
   },
 
   logout() {
     API.clearSession();
-    window.location.href = '/login.html';
+    window.location.href = 'login.html';
   }
 };

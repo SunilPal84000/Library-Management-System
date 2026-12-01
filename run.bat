@@ -1,5 +1,5 @@
 @echo off
-title Advanced Library Management System
+title Advanced Library Management System - Backend Server
 echo ==========================================================
 echo    Starting Advanced Library Management System...
 echo ==========================================================
@@ -13,14 +13,16 @@ if "%JAVA_HOME%" == "" (
 )
 
 echo [*] JAVA_HOME set to: %JAVA_HOME%
-echo [*] Web Portal: http://localhost:8080
-echo [*] Swagger UI: http://localhost:8080/swagger-ui.html
+echo [*] Web Portal ^& API: http://localhost:8080
+echo [*] Swagger UI:       http://localhost:8080/swagger-ui.html
 echo.
 echo Default Credentials:
 echo   ADMIN:     admin@library.edu     / Admin@Library2026!
 echo   LIBRARIAN: librarian@library.edu / Librarian@2026!
 echo.
-echo [*] Compiling and starting application...
+echo [*] Compiling and starting Spring Boot server in backend\...
 
+pushd "%~dp0backend"
 call "%~dp0mvn.cmd" spring-boot:run
+popd
 pause
