@@ -101,7 +101,7 @@ public class PdfReceiptService {
             document.add(stTable);
             document.add(new Paragraph(" "));
 
-            // Payment Breakdown
+            // Transaction Breakdown
             Paragraph pHeading = new Paragraph("TRANSACTION DETAILS", new Font(Font.HELVETICA, 11, Font.BOLD, new Color(30, 58, 138)));
             document.add(pHeading);
 
@@ -110,8 +110,12 @@ public class PdfReceiptService {
             pTable.setWidths(new float[]{40f, 60f});
             addCellRow(pTable, "Payment Purpose:", payment.getPaymentType().name().replace('_', ' '), labelFont, valFont);
             addCellRow(pTable, "Payment Method:", payment.getPaymentMethod().name(), labelFont, valFont);
+            addCellRow(pTable, "Payment Status:", "PAID (VERIFIED)", labelFont, valFont);
             if (payment.getTransactionReference() != null) {
                 addCellRow(pTable, "Reference / UTR:", payment.getTransactionReference(), labelFont, valFont);
+            }
+            if (payment.getGatewayOrderId() != null) {
+                addCellRow(pTable, "Gateway Order ID:", payment.getGatewayOrderId(), labelFont, valFont);
             }
             document.add(pTable);
             document.add(new Paragraph(" "));
@@ -119,7 +123,7 @@ public class PdfReceiptService {
             // Total Amount Box
             PdfPTable amtTable = new PdfPTable(1);
             amtTable.setWidthPercentage(100);
-            PdfPCell amtCell = new PdfPCell(new Phrase("Total Amount Paid: ₹ " + payment.getAmount().toPlainString(), amountFont));
+            PdfPCell amtCell = new PdfPCell(new Phrase("Total Amount Paid: INR " + payment.getAmount().toPlainString(), amountFont));
             amtCell.setBackgroundColor(new Color(240, 253, 244));
             amtCell.setBorderColor(new Color(34, 197, 94));
             amtCell.setPadding(12);

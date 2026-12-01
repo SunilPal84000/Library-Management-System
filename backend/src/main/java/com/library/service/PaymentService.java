@@ -8,84 +8,251 @@ import com.library.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 @Transactional(readOnly = true)
 public class PaymentService {
+
+    private static final Pattern FINE_TAG_PATTERN = Pattern.compile("\\[FINE:(\\d+)]");
 
     private final PaymentRepository paymentRepository;
     private final ReceiptRepository receiptRepository;
     private final StudentRepository studentRepository;
     private final UserRepository userRepository;
     private final FineRepository fineRepository;
+    private final PaymentGatewayClient gatewayClient;
 
     public PaymentService(PaymentRepository paymentRepository, ReceiptRepository receiptRepository,
                           StudentRepository studentRepository, UserRepository userRepository,
-                          FineRepository fineRepository) {
+                          FineRepository fineRepository, PaymentGatewayClient gatewayClient) {
         this.paymentRepository = paymentRepository;
         this.receiptRepository = receiptRepository;
         this.studentRepository = studentRepository;
         this.userRepository = userRepository;
         this.fineRepository = fineRepository;
+        this.gatewayClient = gatewayClient;
+    }
+
+    public PaymentDtos.GatewayStatusResponse getGatewayStatus() {
+        return new PaymentDtos.GatewayStatusResponse(
+                gatewayClient.isConfigured(),
+                gatewayClient.getProvider(),
+                gatewayClient.getPublicKeyId(),
+                gatewayClient.getCurrency()
+        );
     }
 
     @Transactional
     public PaymentDtos.PaymentResponse recordPayment(PaymentDtos.RecordPaymentRequest req, Long recordedByUserId) {
+        if (req.paymentMethod() == PaymentMethod.GATEWAY_ONLINE) {
+            throw new BadRequestException(
+                    "Online gateway payments cannot be marked paid directly. Initiate a gateway order and complete cryptographic signature verification.");
+        }
+
         Student student = studentRepository.findById(req.studentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + req.studentId()));
 
-        User recordedBy = null;
-        if (recordedByUserId != null) {
-            recordedBy = userRepository.findById(recordedByUserId).orElse(null);
+        User recordedBy = recordedByUserId != null
+                ? userRepository.findById(recordedByUserId).orElse(null)
+                : null;
+
+        boolean confirmNow = !Boolean.FALSE.equals(req.confirmed());
+        String cleanRef = cleanReference(req.transactionReference());
+
+        if (confirmNow && req.paymentMethod() == PaymentMethod.UPI && cleanRef == null) {
+            throw new BadRequestException("A verified UPI transaction reference / UTR is required to confirm a UPI payment.");
         }
 
-        // Check for duplicate reference
-        if (req.transactionReference() != null && !req.transactionReference().isBlank()) {
-            if (paymentRepository.existsByTransactionReferenceIgnoreCase(req.transactionReference().trim())) {
-                throw new BadRequestException("A payment with transaction reference '" + req.transactionReference() + "' has already been processed.");
-            }
-        }
+        checkDuplicateReference(cleanRef);
 
-        // Validate fine before creating payment if fineId provided
-        Fine targetFine = null;
-        if (req.fineId() != null) {
-            targetFine = fineRepository.findById(req.fineId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Fine not found with id: " + req.fineId()));
-            if (!targetFine.getStudent().getId().equals(student.getId())) {
-                throw new BadRequestException("Fine does not belong to the specified student.");
-            }
-            if (targetFine.getStatus() != FineStatus.PENDING) {
-                throw new BadRequestException("Fine #" + targetFine.getId() + " is already " + targetFine.getStatus() + ".");
-            }
-            if (req.amount().compareTo(targetFine.getRemainingAmount()) > 0) {
-                throw new BadRequestException("Payment amount ₹" + req.amount() + " exceeds remaining fine balance ₹" + targetFine.getRemainingAmount() + ".");
-            }
-        }
+        Fine targetFine = req.fineId() != null
+                ? validateAndLockFine(req.fineId(), student, req.amount())
+                : null;
 
         Payment payment = new Payment();
-        payment.setPaymentUuid("PAY-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase());
+        payment.setPaymentUuid(generatePaymentUuid());
         payment.setStudent(student);
         payment.setAmount(req.amount());
         payment.setPaymentType(req.paymentType());
         payment.setPaymentMethod(req.paymentMethod());
-        payment.setStatus(PaymentStatus.SUCCESS);
-        payment.setTransactionReference(req.transactionReference() != null ? req.transactionReference().trim() : null);
+        payment.setTransactionReference(cleanRef);
         payment.setRecordedBy(recordedBy);
+
+        if (!confirmNow) {
+            payment.setStatus(PaymentStatus.PENDING);
+            payment.setRemarks(appendFineTag(req.remarks(), targetFine != null ? targetFine.getId() : null));
+            payment = paymentRepository.save(payment);
+            return toPaymentResponse(payment, null, null);
+        }
+
         payment.setRemarks(req.remarks());
+        Receipt receipt = finalizeVerifiedPayment(payment, targetFine);
+        return toPaymentResponse(payment, receipt.getId(), receipt.getReceiptNumber());
+    }
+
+    @Transactional
+    public PaymentDtos.PaymentResponse confirmPendingPayment(Long paymentId, PaymentDtos.ConfirmPaymentRequest req, Long staffUserId) {
+        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + paymentId));
+
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            throw new BadRequestException("Only PENDING payments can be confirmed (current status: " + payment.getStatus() + ").");
+        }
+        if (payment.getPaymentMethod() == PaymentMethod.GATEWAY_ONLINE) {
+            throw new BadRequestException("Online gateway payments must be confirmed via gateway signature verification.");
+        }
+
+        String ref = req != null ? cleanReference(req.transactionReference()) : null;
+        if (ref == null) {
+            ref = payment.getTransactionReference();
+        } else if (!ref.equalsIgnoreCase(payment.getTransactionReference())) {
+            checkDuplicateReference(ref);
+            payment.setTransactionReference(ref);
+        }
+
+        if (payment.getPaymentMethod() == PaymentMethod.UPI && (ref == null || ref.isBlank())) {
+            throw new BadRequestException("Transaction reference / UTR is required to confirm a UPI payment.");
+        }
+
+        Long fineId = (req != null && req.fineId() != null) ? req.fineId() : extractFineTag(payment.getRemarks());
+        if (staffUserId != null && payment.getRecordedBy() == null) {
+            payment.setRecordedBy(userRepository.findById(staffUserId).orElse(null));
+        }
+        if (req != null && req.remarks() != null && !req.remarks().isBlank()) {
+            payment.setRemarks(req.remarks().trim());
+        }
+
+        Fine targetFine = fineId != null
+                ? validateAndLockFine(fineId, payment.getStudent(), payment.getAmount())
+                : null;
+
+        Receipt receipt = finalizeVerifiedPayment(payment, targetFine);
+        return toPaymentResponse(payment, receipt.getId(), receipt.getReceiptNumber());
+    }
+
+    @Transactional
+    public PaymentDtos.PaymentResponse failPendingPayment(Long paymentId, String reason, Long staffUserId) {
+        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + paymentId));
+
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            throw new BadRequestException("Only PENDING payments can be marked FAILED (current status: " + payment.getStatus() + ").");
+        }
+        if (staffUserId != null && payment.getRecordedBy() == null) {
+            payment.setRecordedBy(userRepository.findById(staffUserId).orElse(null));
+        }
+
+        payment.setStatus(PaymentStatus.FAILED);
+        String prefix = payment.getRemarks() != null && !payment.getRemarks().isBlank() ? payment.getRemarks() + " | " : "";
+        payment.setRemarks(prefix + "Failed: " + reason.trim());
+        payment = paymentRepository.save(payment);
+        return toPaymentResponse(payment, null, null);
+    }
+
+    @Transactional
+    public PaymentDtos.GatewayOrderResponse createGatewayOrder(PaymentDtos.CreateGatewayOrderRequest req, Long actorUserId) {
+        if (!gatewayClient.isConfigured()) {
+            throw new BadRequestException(
+                    "Online payment gateway is not configured. Please configure GATEWAY_KEY_ID and GATEWAY_KEY_SECRET or pay at the counter.");
+        }
+
+        Student student = studentRepository.findById(req.studentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + req.studentId()));
+
+        Fine targetFine = req.fineId() != null
+                ? validateAndLockFine(req.fineId(), student, req.amount())
+                : null;
+
+        String paymentUuid = generatePaymentUuid();
+        String gatewayOrderId = gatewayClient.createOrder(req.amount(), paymentUuid);
+
+        Payment payment = new Payment();
+        payment.setPaymentUuid(paymentUuid);
+        payment.setStudent(student);
+        payment.setAmount(req.amount());
+        payment.setPaymentType(req.paymentType());
+        payment.setPaymentMethod(PaymentMethod.GATEWAY_ONLINE);
+        payment.setStatus(PaymentStatus.PENDING);
+        payment.setGatewayOrderId(gatewayOrderId);
+        payment.setRecordedBy(actorUserId != null ? userRepository.findById(actorUserId).orElse(null) : null);
+        payment.setRemarks(appendFineTag(req.remarks(), targetFine != null ? targetFine.getId() : null));
+        payment = paymentRepository.save(payment);
+
+        return new PaymentDtos.GatewayOrderResponse(
+                payment.getId(),
+                payment.getPaymentUuid(),
+                payment.getGatewayOrderId(),
+                gatewayClient.getProvider(),
+                gatewayClient.getPublicKeyId(),
+                payment.getAmount(),
+                gatewayClient.getCurrency(),
+                payment.getStatus()
+        );
+    }
+
+    @Transactional(noRollbackFor = BadRequestException.class)
+    public PaymentDtos.PaymentResponse verifyGatewayPayment(PaymentDtos.VerifyGatewayPaymentRequest req) {
+        Payment payment = paymentRepository.findByPaymentUuidForUpdate(req.paymentUuid().trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Payment order not found: " + req.paymentUuid()));
+
+        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+            throw new BadRequestException("Duplicate payment verification blocked: payment is already confirmed.");
+        }
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            throw new BadRequestException("Cannot verify payment in status: " + payment.getStatus());
+        }
+        if (payment.getGatewayOrderId() == null || !payment.getGatewayOrderId().equals(req.gatewayOrderId().trim())) {
+            throw new BadRequestException("Gateway order ID does not match initiated payment order.");
+        }
+        if (paymentRepository.existsByGatewayPaymentId(req.gatewayPaymentId().trim())) {
+            throw new BadRequestException("Duplicate gateway payment ID detected.");
+        }
+        checkDuplicateReference(req.gatewayPaymentId().trim());
+
+        boolean signatureValid = gatewayClient.verifyPaymentSignature(
+                req.gatewayOrderId(), req.gatewayPaymentId(), req.gatewaySignature());
+        if (!signatureValid) {
+            payment.setStatus(PaymentStatus.FAILED);
+            payment.setGatewayPaymentId(req.gatewayPaymentId().trim());
+            String prefix = payment.getRemarks() != null && !payment.getRemarks().isBlank() ? payment.getRemarks() + " | " : "";
+            payment.setRemarks(prefix + "Gateway signature verification failed");
+            paymentRepository.save(payment);
+            throw new BadRequestException("Gateway payment verification failed. Transaction marked as FAILED.");
+        }
+
+        payment.setGatewayPaymentId(req.gatewayPaymentId().trim());
+        payment.setTransactionReference(req.gatewayPaymentId().trim());
+
+        Long fineId = extractFineTag(payment.getRemarks());
+        Fine targetFine = fineId != null
+                ? validateAndLockFine(fineId, payment.getStudent(), payment.getAmount())
+                : null;
+
+        Receipt receipt = finalizeVerifiedPayment(payment, targetFine);
+        return toPaymentResponse(payment, receipt.getId(), receipt.getReceiptNumber());
+    }
+
+    private Receipt finalizeVerifiedPayment(Payment payment, Fine targetFine) {
+        if (receiptRepository.findByPaymentId(payment.getId()).isPresent()) {
+            throw new BadRequestException("Receipt has already been issued for this payment.");
+        }
+
+        payment.setStatus(PaymentStatus.SUCCESS);
         payment.setPaymentDate(LocalDateTime.now());
         payment = paymentRepository.save(payment);
 
-        // Generate paid receipt immediately
         Receipt receipt = new Receipt();
         receipt.setReceiptNumber("RCP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase());
         receipt.setPayment(payment);
         receipt.setIssuedDate(LocalDateTime.now());
         receipt = receiptRepository.save(receipt);
 
-        // Settle fine if applicable
         if (targetFine != null) {
             targetFine.setPaidAmount(targetFine.getPaidAmount().add(payment.getAmount()));
             if (targetFine.getPaidAmount().compareTo(targetFine.getAmount()) >= 0) {
@@ -94,7 +261,66 @@ public class PaymentService {
             fineRepository.save(targetFine);
         }
 
-        return toPaymentResponse(payment, receipt.getId(), receipt.getReceiptNumber());
+        if (payment.getPaymentType() == PaymentType.MEMBERSHIP_FEE
+                && payment.getStudent().getMembershipStatus() == MembershipStatus.EXPIRED) {
+            Student student = payment.getStudent();
+            student.setMembershipStatus(MembershipStatus.ACTIVE);
+            studentRepository.save(student);
+        }
+
+        return receipt;
+    }
+
+    private Fine validateAndLockFine(Long fineId, Student student, BigDecimal amount) {
+        Fine fine = fineRepository.findByIdForUpdate(fineId)
+                .orElseThrow(() -> new ResourceNotFoundException("Fine not found with id: " + fineId));
+        if (!fine.getStudent().getId().equals(student.getId())) {
+            throw new BadRequestException("Fine does not belong to the specified student.");
+        }
+        if (fine.getStatus() != FineStatus.PENDING) {
+            throw new BadRequestException("Fine #" + fine.getId() + " is already " + fine.getStatus() + ".");
+        }
+        if (amount.compareTo(fine.getRemainingAmount()) > 0) {
+            throw new BadRequestException("Payment amount INR " + amount + " exceeds remaining fine balance INR " + fine.getRemainingAmount() + ".");
+        }
+        return fine;
+    }
+
+    private void checkDuplicateReference(String cleanRef) {
+        if (cleanRef != null && paymentRepository.existsByTransactionReferenceIgnoreCase(cleanRef)) {
+            throw new BadRequestException("A payment with transaction reference '" + cleanRef + "' has already been processed.");
+        }
+    }
+
+    private String cleanReference(String ref) {
+        if (ref == null) return null;
+        String trimmed = ref.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String generatePaymentUuid() {
+        return "PAY-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+
+    private String appendFineTag(String remarks, Long fineId) {
+        String base = remarks != null ? remarks.trim() : "";
+        if (fineId == null) return base.isEmpty() ? null : base;
+        String tag = "[FINE:" + fineId + "]";
+        if (base.contains(tag)) return base;
+        return base.isEmpty() ? tag : base + " " + tag;
+    }
+
+    private Long extractFineTag(String remarks) {
+        if (remarks == null) return null;
+        Matcher m = FINE_TAG_PATTERN.matcher(remarks);
+        if (m.find()) {
+            try {
+                return Long.parseLong(m.group(1));
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     public List<PaymentDtos.PaymentResponse> getAllPayments() {

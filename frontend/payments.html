@@ -42,9 +42,12 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
       <div>
         <h2 class="h3 fw-bold mb-1"><i class="fa-solid fa-credit-card text-primary me-2"></i>Fee &amp; Fine Collections Desk</h2>
-        <p class="text-muted mb-0">Settle pending student fines, record Cash/UPI counter payments, and issue receipts.</p>
+        <p class="text-muted mb-0">Settle pending student fines, record verified Cash/UPI counter payments, and verify online gateway orders.</p>
       </div>
-      <div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="badge bg-secondary-subtle text-dark border py-2 px-3" id="gatewayStatusBadge">
+          <i class="fa-solid fa-shield-halved me-1"></i> Checking Gateway...
+        </span>
         <button class="btn btn-primary" onclick="openRecordPaymentModal()">
           <i class="fa-solid fa-money-bill-wave me-1"></i> Record New Payment
         </button>
@@ -89,6 +92,12 @@
             <option value="CASH">CASH</option>
             <option value="UPI">UPI</option>
             <option value="GATEWAY_ONLINE">GATEWAY</option>
+          </select>
+          <select id="payStatusFilter" class="form-select form-select-sm" style="width:130px;" onchange="renderPayments()">
+            <option value="ALL">All Statuses</option>
+            <option value="SUCCESS">SUCCESS</option>
+            <option value="PENDING">PENDING</option>
+            <option value="FAILED">FAILED</option>
           </select>
           <button class="btn btn-sm btn-outline-secondary" onclick="loadPaymentDeskData()"><i class="fa-solid fa-arrows-rotate"></i></button>
         </div>
@@ -146,19 +155,26 @@
             </div>
             <div class="mb-3">
               <label class="form-label fw-semibold">Payment Method *</label>
-              <select id="payMethod" class="form-select" required>
+              <select id="payMethod" class="form-select" required onchange="onPaymentMethodChange()">
                 <option value="CASH">Cash at Counter</option>
                 <option value="UPI">UPI / QR Code Scan</option>
-                <option value="GATEWAY_ONLINE">Card / NetBanking</option>
+                <option value="GATEWAY_ONLINE">Online Payment Gateway</option>
               </select>
             </div>
+            <div id="gatewayMethodNotice" class="alert alert-info small py-2 d-none"></div>
             <div class="mb-3">
               <label class="form-label fw-semibold">Amount (₹) *</label>
               <input type="number" step="0.01" id="payAmount" class="form-control" required min="1.00" placeholder="0.00">
             </div>
-            <div class="mb-3">
-              <label class="form-label fw-semibold">Transaction / UTR Reference</label>
-              <input type="text" id="payTxnRef" class="form-control" placeholder="e.g. UPI-1234567890 (Prevents duplicate entry)">
+            <div class="mb-3" id="payRefGroup">
+              <label class="form-label fw-semibold">Transaction / UTR Reference <span id="payRefReqStar" class="text-danger d-none">*</span></label>
+              <input type="text" id="payTxnRef" class="form-control" placeholder="e.g. UPI-1234567890 (Required for confirmed UPI)">
+            </div>
+            <div class="form-check mb-3" id="payConfirmedGroup">
+              <input class="form-check-input" type="checkbox" id="payConfirmed" checked>
+              <label class="form-check-label small fw-semibold" for="payConfirmed">
+                Payment verified &amp; received (uncheck to record as PENDING awaiting confirmation)
+              </label>
             </div>
             <div class="mb-3">
               <label class="form-label fw-semibold">Remarks</label>
@@ -180,13 +196,68 @@
   <script src="assets/js/components.js"></script>
   <script>
     let allPayments = [];
+    let gatewayInfo = { configured: false, provider: 'RAZORPAY' };
 
     document.addEventListener('DOMContentLoaded', () => {
       if (!AuthGuard.checkAccess(['ROLE_ADMIN', 'ROLE_LIBRARIAN'])) return;
       document.getElementById('dashNavLink').href = AuthGuard.getDashboardHome();
+      loadGatewayStatus();
       loadStudentsDropdown();
       loadPaymentDeskData();
     });
+
+    async function loadGatewayStatus() {
+      const badge = document.getElementById('gatewayStatusBadge');
+      try {
+        gatewayInfo = await API.get('/payments/gateway-status');
+        if (gatewayInfo.configured) {
+          badge.className = 'badge bg-success-subtle text-success border border-success-subtle py-2 px-3';
+          badge.innerHTML = `<i class="fa-solid fa-shield-check me-1"></i> ${gatewayInfo.provider} Gateway Live`;
+        } else {
+          badge.className = 'badge bg-warning-subtle text-dark border border-warning-subtle py-2 px-3';
+          badge.innerHTML = '<i class="fa-solid fa-triangle-exclamation me-1"></i> Online Gateway Unconfigured (Counter Cash/UPI Only)';
+        }
+      } catch (err) {
+        badge.textContent = 'Gateway Status Unavailable';
+      }
+    }
+
+    function onPaymentMethodChange() {
+      const method = document.getElementById('payMethod').value;
+      const notice = document.getElementById('gatewayMethodNotice');
+      const refStar = document.getElementById('payRefReqStar');
+      const confirmedGroup = document.getElementById('payConfirmedGroup');
+      const refGroup = document.getElementById('payRefGroup');
+      const submitBtn = document.getElementById('paySubmitBtn');
+
+      if (method === 'GATEWAY_ONLINE') {
+        confirmedGroup.classList.add('d-none');
+        refGroup.classList.add('d-none');
+        notice.classList.remove('d-none');
+        if (gatewayInfo.configured) {
+          notice.className = 'alert alert-info small py-2';
+          notice.textContent = `Creates a PENDING ${gatewayInfo.provider} order. Payment becomes SUCCESS only after cryptographic signature verification.`;
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = '<i class="fa-solid fa-lock me-1"></i> Initiate Gateway Order';
+        } else {
+          notice.className = 'alert alert-danger small py-2';
+          notice.textContent = 'Online payment gateway credentials (GATEWAY_KEY_ID & GATEWAY_KEY_SECRET) are not configured. Simulated online payments are disabled.';
+          submitBtn.disabled = true;
+          submitBtn.innerHTML = '<i class="fa-solid fa-ban me-1"></i> Gateway Not Configured';
+        }
+      } else {
+        notice.classList.add('d-none');
+        confirmedGroup.classList.remove('d-none');
+        refGroup.classList.remove('d-none');
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fa-solid fa-receipt me-1"></i> Record &amp; Issue Receipt';
+        if (method === 'UPI') {
+          refStar.classList.remove('d-none');
+        } else {
+          refStar.classList.add('d-none');
+        }
+      }
+    }
 
     async function loadStudentsDropdown() {
       try {
@@ -239,38 +310,81 @@
     function renderPayments() {
       const q = document.getElementById('paySearch').value.toLowerCase();
       const method = document.getElementById('payMethodFilter').value;
+      const statusFilter = document.getElementById('payStatusFilter').value;
       const filtered = allPayments.filter(p => {
         const matchQ = !q || (p.receiptNumber && p.receiptNumber.toLowerCase().includes(q)) || p.studentName.toLowerCase().includes(q) || p.studentCode.toLowerCase().includes(q);
         const matchM = method === 'ALL' || p.paymentMethod === method;
-        return matchQ && matchM;
+        const matchS = statusFilter === 'ALL' || p.status === statusFilter;
+        return matchQ && matchM && matchS;
       });
       const tbody = document.getElementById('paymentsTableBody');
       if (!filtered.length) {
         tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No payment records found.</td></tr>';
         return;
       }
-      tbody.innerHTML = filtered.map(p => `
+      tbody.innerHTML = filtered.map(p => {
+        const badgeCls = p.status === 'SUCCESS' ? 'bg-success' : (p.status === 'PENDING' ? 'bg-warning text-dark' : 'bg-danger');
+        let actionHtml = '-';
+        if (p.receiptId && p.status === 'SUCCESS') {
+          actionHtml = `<button class="btn btn-sm btn-outline-primary" onclick="downloadReceiptPdf(${p.receiptId}, '${p.receiptNumber || ''}')"><i class="fa-solid fa-file-pdf me-1"></i> PDF</button>`;
+        } else if (p.status === 'PENDING' && p.paymentMethod !== 'GATEWAY_ONLINE') {
+          actionHtml = `
+            <button class="btn btn-sm btn-success me-1" onclick="confirmPendingPayment(${p.id}, '${p.paymentMethod}')"><i class="fa-solid fa-check"></i> Confirm</button>
+            <button class="btn btn-sm btn-outline-danger" onclick="failPendingPayment(${p.id})"><i class="fa-solid fa-xmark"></i> Fail</button>
+          `;
+        }
+        return `
         <tr>
-          <td class="ps-4 font-monospace fw-bold text-primary">${p.receiptNumber || 'N/A'}</td>
+          <td class="ps-4 font-monospace fw-bold text-primary">${p.receiptNumber || p.paymentUuid}</td>
           <td><div class="fw-semibold">${p.studentName}</div><small class="text-muted">${p.studentCode}</small></td>
           <td><span class="badge bg-light text-dark border">${p.paymentType}</span></td>
           <td><span class="badge bg-secondary">${p.paymentMethod}</span></td>
-          <td class="fw-bold text-success">₹${parseFloat(p.amount).toFixed(2)}</td>
-          <td><code class="small">${p.transactionReference || 'N/A'}</code></td>
-          <td><span class="badge bg-success">${p.status}</span></td>
-          <td class="text-end pe-4">
-            ${p.receiptId
-              ? `<button class="btn btn-sm btn-outline-primary" onclick="downloadReceiptPdf(${p.receiptId}, '${p.receiptNumber || ''}')"><i class="fa-solid fa-file-pdf me-1"></i> PDF</button>`
-              : '-'}
-          </td>
+          <td class="fw-bold ${p.status === 'SUCCESS' ? 'text-success' : (p.status === 'FAILED' ? 'text-danger' : 'text-warning')}">₹${parseFloat(p.amount).toFixed(2)}</td>
+          <td><code class="small">${p.transactionReference || p.gatewayOrderId || 'N/A'}</code></td>
+          <td><span class="badge ${badgeCls}">${p.status}</span></td>
+          <td class="text-end pe-4">${actionHtml}</td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
+    }
+
+    async function confirmPendingPayment(paymentId, method) {
+      let ref = null;
+      if (method === 'UPI') {
+        ref = prompt('Enter verified UPI Transaction / UTR Reference:');
+        if (ref === null) return;
+        if (!ref.trim()) { Toast.show('UPI reference is required to confirm payment.', 'warning'); return; }
+      } else {
+        if (!confirm('Confirm that counter payment has been verified and received?')) return;
+      }
+      try {
+        const res = await API.post(`/librarian/payments/${paymentId}/confirm`, { transactionReference: ref ? ref.trim() : null });
+        Toast.show(`Payment confirmed! Receipt: ${res.receiptNumber}`, 'success');
+        loadPaymentDeskData();
+      } catch (err) {
+        Toast.show(err.message, 'danger');
+      }
+    }
+
+    async function failPendingPayment(paymentId) {
+      const reason = prompt('Enter failure/cancellation reason:', 'Verification failed or declined');
+      if (reason === null) return;
+      if (!reason.trim()) { Toast.show('Failure reason is required.', 'warning'); return; }
+      try {
+        await API.post(`/librarian/payments/${paymentId}/fail`, { reason: reason.trim() });
+        Toast.show('Payment marked as FAILED.', 'info');
+        loadPaymentDeskData();
+      } catch (err) {
+        Toast.show(err.message, 'danger');
+      }
     }
 
     function openRecordPaymentModal() {
       document.getElementById('payForm').reset();
       document.getElementById('payFineId').value = '';
+      document.getElementById('payConfirmed').checked = true;
       document.getElementById('fineSettlementBanner').classList.add('d-none');
+      onPaymentMethodChange();
       new bootstrap.Modal(document.getElementById('recordPaymentModal')).show();
     }
 
@@ -281,6 +395,8 @@
       document.getElementById('payType').value = 'FINE_PAYMENT';
       document.getElementById('payAmount').value = parseFloat(amount).toFixed(2);
       document.getElementById('payRemarks').value = `Settlement for Fine #${fineId}`;
+      document.getElementById('payConfirmed').checked = true;
+      onPaymentMethodChange();
       const banner = document.getElementById('fineSettlementBanner');
       banner.textContent = `Settling Pending Fine #${fineId} for ${studentName} (Due: ₹${parseFloat(amount).toFixed(2)})`;
       banner.classList.remove('d-none');
@@ -291,19 +407,31 @@
       e.preventDefault();
       const btn = document.getElementById('paySubmitBtn');
       const fineIdVal = document.getElementById('payFineId').value;
-      const payload = {
-        studentId: parseInt(document.getElementById('payStudentSelect').value),
-        paymentType: document.getElementById('payType').value,
-        paymentMethod: document.getElementById('payMethod').value,
-        amount: parseFloat(document.getElementById('payAmount').value),
-        transactionReference: document.getElementById('payTxnRef').value.trim() || null,
-        remarks: document.getElementById('payRemarks').value.trim() || null,
-        fineId: fineIdVal ? parseInt(fineIdVal) : null
-      };
+      const method = document.getElementById('payMethod').value;
+      const confirmed = document.getElementById('payConfirmed').checked;
+      const studentId = parseInt(document.getElementById('payStudentSelect').value);
+      const paymentType = document.getElementById('payType').value;
+      const amount = parseFloat(document.getElementById('payAmount').value);
+      const remarks = document.getElementById('payRemarks').value.trim() || null;
+      const fineId = fineIdVal ? parseInt(fineIdVal) : null;
+
       await UIHelpers.withButtonLoading(btn, 'Processing...', async () => {
         try {
-          const res = await API.post('/librarian/payments', payload);
-          Toast.show(`Payment recorded! Receipt: ${res.receiptNumber}`, 'success');
+          if (method === 'GATEWAY_ONLINE') {
+            const order = await API.post('/payments/gateway/order', { studentId, paymentType, amount, fineId, remarks });
+            Toast.show(`Gateway order ${order.gatewayOrderId} created as PENDING.`, 'info');
+          } else {
+            const res = await API.post('/librarian/payments', {
+              studentId, paymentType, paymentMethod: method, amount,
+              transactionReference: document.getElementById('payTxnRef').value.trim() || null,
+              remarks, fineId, confirmed
+            });
+            if (res.status === 'SUCCESS') {
+              Toast.show(`Payment confirmed! Receipt: ${res.receiptNumber}`, 'success');
+            } else {
+              Toast.show(`Payment recorded as ${res.status}. Confirm once verified.`, 'warning');
+            }
+          }
           bootstrap.Modal.getInstance(document.getElementById('recordPaymentModal')).hide();
           document.getElementById('payForm').reset();
           loadPaymentDeskData();

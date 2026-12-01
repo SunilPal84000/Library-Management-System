@@ -298,4 +298,140 @@ class LibraryApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF));
     }
+
+    @Test
+    @Order(5)
+    @DisplayName("5. Edge Cases: Unavailable Stock, Duplicate Returns, Pending/Failed/Gateway Payments & Cross-Student Access")
+    void testNegativeAndPaymentLifecycleIntegration() throws Exception {
+        String libToken = loginAndGetToken("librarian@library.edu", "Librarian@2026!");
+        String stu1Token = loginAndGetToken("student@library.edu", "Student@2026!");
+        String stu2Token = loginAndGetToken("priya.nair@student.edu", "Password@123");
+
+        // Duplicate student email registration -> 400
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"Dup\",\"lastName\":\"User\",\"email\":\"priya.nair@student.edu\",\"password\":\"Password@123\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Create category & single-copy book -> issue copy -> second issue must fail (400)
+        MvcResult catRes = mockMvc.perform(post("/api/librarian/categories")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Negative Test Cat\",\"description\":\"Edge cases\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long catId = objectMapper.readTree(catRes.getResponse().getContentAsString()).get("id").asLong();
+
+        String singleBookBody = """
+                {
+                  "isbn": "978-0000000555",
+                  "title": "Single Copy Edge Test",
+                  "author": "Edge Author",
+                  "categoryId": %d,
+                  "quantity": 1
+                }
+                """.formatted(catId);
+        MvcResult bookRes = mockMvc.perform(post("/api/librarian/books")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(singleBookBody))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long bookId = objectMapper.readTree(bookRes.getResponse().getContentAsString()).get("id").asLong();
+
+        long stu1Id = objectMapper.readTree(mockMvc.perform(get("/api/student/profile")
+                        .header("Authorization", "Bearer " + stu1Token))
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        long stu2Id = objectMapper.readTree(mockMvc.perform(get("/api/student/profile")
+                        .header("Authorization", "Bearer " + stu2Token))
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+
+        MvcResult issueRes = mockMvc.perform(post("/api/librarian/issues")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bookId\":" + bookId + ",\"studentId\":" + stu1Id + "}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long issueId = objectMapper.readTree(issueRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Unavailable book issue -> 400
+        mockMvc.perform(post("/api/librarian/issues")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bookId\":" + bookId + ",\"studentId\":" + stu2Id + "}"))
+                .andExpect(status().isBadRequest());
+
+        // Return book -> 200, then duplicate return -> 400, deleting book with history -> 400
+        mockMvc.perform(post("/api/librarian/returns")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"issueId\":" + issueId + ",\"conditionStatus\":\"GOOD\",\"damageFine\":0}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/librarian/returns")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"issueId\":" + issueId + ",\"conditionStatus\":\"GOOD\",\"damageFine\":0}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(delete("/api/librarian/books/" + bookId)
+                        .header("Authorization", "Bearer " + libToken))
+                .andExpect(status().isBadRequest());
+
+        // Online gateway order without credentials -> 400
+        mockMvc.perform(post("/api/payments/gateway/order")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"studentId\":" + stu1Id + ",\"paymentType\":\"MEMBERSHIP_FEE\",\"amount\":500.00}"))
+                .andExpect(status().isBadRequest());
+
+        // Pending payment -> Confirm with UTR -> Verify cross-student PDF receipt access is 403
+        MvcResult pendRes = mockMvc.perform(post("/api/librarian/payments")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"studentId\":" + stu1Id + ",\"paymentType\":\"MEMBERSHIP_FEE\",\"paymentMethod\":\"UPI\",\"amount\":250.00,\"confirmed\":false}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.receiptId").doesNotExist())
+                .andReturn();
+        long pendingPayId = objectMapper.readTree(pendRes.getResponse().getContentAsString()).get("id").asLong();
+
+        MvcResult confRes = mockMvc.perform(post("/api/librarian/payments/" + pendingPayId + "/confirm")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"transactionReference\":\"UTR-INT-5566\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCESS"))
+                .andExpect(jsonPath("$.receiptNumber").isNotEmpty())
+                .andReturn();
+        long stu1ReceiptId = objectMapper.readTree(confRes.getResponse().getContentAsString()).get("receiptId").asLong();
+
+        // Student 2 trying to download Student 1's receipt PDF -> 403 Forbidden
+        mockMvc.perform(get("/api/receipts/" + stu1ReceiptId + "/pdf")
+                        .header("Authorization", "Bearer " + stu2Token))
+                .andExpect(status().isForbidden());
+
+        // Fail another pending payment -> FAILED, re-confirm rejected -> 400
+        MvcResult pendFailRes = mockMvc.perform(post("/api/librarian/payments")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"studentId\":" + stu2Id + ",\"paymentType\":\"OTHER\",\"paymentMethod\":\"CASH\",\"amount\":30.00,\"confirmed\":false}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long failPayId = objectMapper.readTree(pendFailRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/librarian/payments/" + failPayId + "/fail")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Counter canceled\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.receiptId").doesNotExist());
+
+        mockMvc.perform(post("/api/librarian/payments/" + failPayId + "/confirm")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"transactionReference\":\"RETRY-FAIL\"}"))
+                .andExpect(status().isBadRequest());
+    }
 }

@@ -39,14 +39,59 @@ public class PaymentController {
         this.studentRepository = studentRepository;
     }
 
+    @GetMapping("/payments/gateway-status")
+    @Operation(summary = "Check whether real online payment gateway credentials are configured")
+    public ResponseEntity<PaymentDtos.GatewayStatusResponse> getGatewayStatus() {
+        return ResponseEntity.ok(paymentService.getGatewayStatus());
+    }
+
+    @PostMapping("/payments/gateway/order")
+    @Operation(summary = "Initiate a PENDING online payment order when gateway credentials are configured")
+    public ResponseEntity<PaymentDtos.GatewayOrderResponse> createGatewayOrder(
+            @Valid @RequestBody PaymentDtos.CreateGatewayOrderRequest req,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        boolean isStudent = userDetails.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_STUDENT"));
+        if (isStudent && !getStudentProfileId(userDetails).equals(req.studentId())) {
+            return ResponseEntity.status(403).build();
+        }
+        return ResponseEntity.status(201).body(paymentService.createGatewayOrder(req, getUserId(userDetails)));
+    }
+
+    @PostMapping("/payments/gateway/verify")
+    @Operation(summary = "Verify cryptographic payment gateway signature before marking payment SUCCESS and issuing receipt")
+    public ResponseEntity<PaymentDtos.PaymentResponse> verifyGatewayPayment(
+            @Valid @RequestBody PaymentDtos.VerifyGatewayPaymentRequest req) {
+        return ResponseEntity.ok(paymentService.verifyGatewayPayment(req));
+    }
+
     @PostMapping("/librarian/payments")
     @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
-    @Operation(summary = "Record a cash, UPI or manual payment and issue a paid receipt")
+    @Operation(summary = "Record a counter payment (verified CASH/UPI -> SUCCESS + receipt, or unconfirmed -> PENDING)")
     public ResponseEntity<PaymentDtos.PaymentResponse> recordPayment(
             @Valid @RequestBody PaymentDtos.RecordPaymentRequest req,
             @AuthenticationPrincipal UserDetails userDetails) {
         Long staffId = getUserId(userDetails);
         return ResponseEntity.status(201).body(paymentService.recordPayment(req, staffId));
+    }
+
+    @PostMapping("/librarian/payments/{id}/confirm")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    @Operation(summary = "Confirm a PENDING counter payment after verification and generate official receipt")
+    public ResponseEntity<PaymentDtos.PaymentResponse> confirmPendingPayment(
+            @PathVariable Long id,
+            @RequestBody(required = false) PaymentDtos.ConfirmPaymentRequest req,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(paymentService.confirmPendingPayment(id, req, getUserId(userDetails)));
+    }
+
+    @PostMapping("/librarian/payments/{id}/fail")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    @Operation(summary = "Mark a PENDING payment as FAILED without generating any receipt")
+    public ResponseEntity<PaymentDtos.PaymentResponse> failPendingPayment(
+            @PathVariable Long id,
+            @Valid @RequestBody PaymentDtos.FailPaymentRequest req,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(paymentService.failPendingPayment(id, req.reason(), getUserId(userDetails)));
     }
 
     @GetMapping("/librarian/payments")
