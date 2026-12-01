@@ -26,6 +26,14 @@
         <li><a href="#" onclick="showTab('students')"><i class="bi bi-mortarboard"></i> Student Directory</a></li>
         <li><a href="#" onclick="showTab('fines')"><i class="bi bi-cash-coin"></i> Fines & Overdues</a></li>
         <li><a href="#" onclick="showTab('receipts')"><i class="bi bi-receipt"></i> Issue Payment Receipt</a></li>
+        <li class="sidebar-section-label">Dedicated Workspaces</li>
+        <li><a href="books.html"><i class="bi bi-journals"></i> Full Book Catalog</a></li>
+        <li><a href="students.html"><i class="bi bi-people"></i> Student Registry</a></li>
+        <li><a href="issue-books.html"><i class="bi bi-arrow-up-right-circle"></i> Issue Desk</a></li>
+        <li><a href="return-books.html"><i class="bi bi-arrow-down-left-circle"></i> Return Desk</a></li>
+        <li><a href="payments.html"><i class="bi bi-credit-card"></i> Payments Ledger</a></li>
+        <li><a href="receipts.html"><i class="bi bi-receipt-cutoff"></i> Receipts Archive</a></li>
+        <li><a href="reports.html"><i class="bi bi-bar-chart-line"></i> Reports &amp; Exports</a></li>
       </ul>
       <div class="sidebar-footer">
         <button class="btn btn-outline-light btn-sm w-100" onclick="AuthGuard.logout()"><i class="bi bi-box-arrow-left me-1"></i> Sign Out</button>
@@ -34,7 +42,10 @@
 
     <main class="main-content">
       <header class="top-navbar">
-        <h5 class="mb-0 fw-bold text-dark" id="page-title">Circulation Desk</h5>
+        <div class="d-flex align-items-center gap-2">
+          <button class="btn btn-outline-secondary btn-sm d-lg-none" onclick="UIHelpers.toggleSidebar()"><i class="bi bi-list fs-5"></i></button>
+          <h5 class="mb-0 fw-bold text-dark" id="page-title">Circulation Desk</h5>
+        </div>
         <div class="d-flex align-items-center gap-3">
           <div class="text-end">
             <span class="fw-semibold d-block text-dark small" id="nav-user-name">Librarian</span>
@@ -113,12 +124,28 @@
           <div class="card card-custom">
             <div class="card-header">
               <span>Book Catalog</span>
-              <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#bookModal">Add Book</button>
+              <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#libBookModal" onclick="loadLibCategories()"><i class="bi bi-plus-lg me-1"></i> Add Book</button>
             </div>
             <div class="table-responsive">
               <table class="table table-custom table-hover align-middle mb-0">
                 <thead><tr><th>ISBN</th><th>Title</th><th>Author</th><th>Category</th><th>Available</th><th>Location</th></tr></thead>
                 <tbody id="lib-books-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: STUDENTS -->
+        <div id="tab-students" class="tab-pane d-none">
+          <div class="card card-custom">
+            <div class="card-header">
+              <span>Student Directory</span>
+              <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#libStudentModal"><i class="bi bi-person-plus me-1"></i> Enroll Student</button>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-custom table-hover align-middle mb-0">
+                <thead><tr><th>Code</th><th>Name</th><th>Email</th><th>Department</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody id="lib-students-body"></tbody>
               </table>
             </div>
           </div>
@@ -205,7 +232,8 @@
         <div class="modal-header"><h5 class="modal-title fw-bold">Accept Book Return</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <form id="returnForm">
           <div class="modal-body">
-            <div class="mb-3"><label class="form-label small fw-medium">Active Book Loan *</label><select id="returnIssueSelect" class="form-select" required></select></div>
+            <div class="mb-3"><label class="form-label small fw-medium">Active Book Loan *</label><select id="returnIssueSelect" class="form-select" required onchange="previewReturnFine()"></select></div>
+            <div id="returnFinePreview" class="alert alert-info py-2 small d-none"></div>
             <div class="mb-3">
               <label class="form-label small fw-medium">Book Condition Status *</label>
               <select id="returnCondition" class="form-select" required>
@@ -223,9 +251,51 @@
     </div>
   </div>
 
+  <!-- ADD BOOK MODAL -->
+  <div class="modal fade" id="libBookModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title fw-bold">Add New Book</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <form id="libBookForm">
+          <div class="modal-body row g-3">
+            <div class="col-md-6"><label class="form-label small fw-medium">ISBN *</label><input type="text" id="lbIsbn" class="form-control" required></div>
+            <div class="col-md-6"><label class="form-label small fw-medium">Category *</label><select id="lbCategory" class="form-select" required></select></div>
+            <div class="col-12"><label class="form-label small fw-medium">Title *</label><input type="text" id="lbTitle" class="form-control" required></div>
+            <div class="col-md-6"><label class="form-label small fw-medium">Author *</label><input type="text" id="lbAuthor" class="form-control" required></div>
+            <div class="col-md-6"><label class="form-label small fw-medium">Quantity *</label><input type="number" id="lbQty" class="form-control" value="5" min="1" required></div>
+            <div class="col-md-6"><label class="form-label small fw-medium">Shelf Location</label><input type="text" id="lbShelf" class="form-control"></div>
+            <div class="col-md-6"><label class="form-label small fw-medium">Description</label><input type="text" id="lbDesc" class="form-control"></div>
+          </div>
+          <div class="modal-footer"><button type="submit" class="btn btn-primary">Save Book</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ENROLL STUDENT MODAL -->
+  <div class="modal fade" id="libStudentModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title fw-bold">Enroll New Student</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <form id="libStudentForm">
+          <div class="modal-body row g-3">
+            <div class="col-md-6"><label class="form-label small fw-medium">First Name *</label><input type="text" id="lsFirst" class="form-control" required></div>
+            <div class="col-md-6"><label class="form-label small fw-medium">Last Name *</label><input type="text" id="lsLast" class="form-control" required></div>
+            <div class="col-md-6"><label class="form-label small fw-medium">Email *</label><input type="email" id="lsEmail" class="form-control" required></div>
+            <div class="col-md-6"><label class="form-label small fw-medium">Password *</label><input type="password" id="lsPassword" class="form-control" minlength="6" value="Student@2026!" required></div>
+            <div class="col-md-6"><label class="form-label small fw-medium">Department</label><input type="text" id="lsDept" class="form-control"></div>
+            <div class="col-md-6"><label class="form-label small fw-medium">Phone</label><input type="tel" id="lsPhone" class="form-control"></div>
+          </div>
+          <div class="modal-footer"><button type="submit" class="btn btn-primary">Register Student</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/auth.js"></script>
+  <script src="assets/js/components.js"></script>
   <script>
     if (!AuthGuard.checkAccess(['ROLE_ADMIN', 'ROLE_LIBRARIAN'])) {
       // Stopped
@@ -241,8 +311,10 @@
 
       if (name === 'desk') loadDesk();
       if (name === 'books') loadLibBooks();
+      if (name === 'students') loadLibStudents();
       if (name === 'fines') loadLibFines();
       if (name === 'receipts') loadStudentsDropdown();
+      if (typeof UIHelpers !== 'undefined') UIHelpers.closeSidebar();
     }
 
     async function loadDesk() {
@@ -307,6 +379,7 @@
 
     async function rejectRequest(id) {
       const reason = prompt('State rejection reason (optional):');
+      if (reason === null) return;
       try {
         await API.post(`/librarian/issues/${id}/reject`, { reason });
         Toast.show('Borrow request rejected.');
@@ -330,6 +403,23 @@
 
       const issues = await API.get('/librarian/issues?status=ISSUED');
       rSelect.innerHTML = issues.map(i => `<option value="${i.id}">#${i.id} - ${i.bookTitle} (${i.studentName})</option>`).join('');
+      previewReturnFine();
+    }
+
+    async function previewReturnFine() {
+      const issueId = document.getElementById('returnIssueSelect')?.value;
+      const box = document.getElementById('returnFinePreview');
+      if (!box || !issueId) {
+        if (box) box.classList.add('d-none');
+        return;
+      }
+      try {
+        const calc = await API.get(`/librarian/fines/calculate/${issueId}`);
+        box.innerHTML = `<strong>Due Date:</strong> ${calc.dueDate || 'N/A'} | <strong>Late Days:</strong> ${calc.lateDays} | <strong>Calculated Overdue Fine:</strong> ₹${parseFloat(calc.calculatedFine).toFixed(2)}`;
+        box.classList.remove('d-none');
+      } catch (e) {
+        box.classList.add('d-none');
+      }
     }
 
     document.getElementById('directIssueForm').addEventListener('submit', async (e) => {
@@ -383,6 +473,74 @@
       `).join('');
     }
 
+    async function loadLibStudents() {
+      const tbody = document.getElementById('lib-students-body');
+      try {
+        const students = await API.get('/librarian/students');
+        tbody.innerHTML = students.map(s => `
+          <tr>
+            <td><code>${s.studentCode}</code></td>
+            <td><strong>${s.fullName}</strong></td>
+            <td>${s.email}</td>
+            <td>${s.department || '-'}</td>
+            <td><span class="badge ${s.membershipStatus === 'ACTIVE' ? 'bg-success' : 'bg-warning text-dark'}">${s.membershipStatus}</span></td>
+            <td><a href="students.html" class="btn btn-sm btn-outline-primary">Manage</a></td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-danger text-center">${err.message}</td></tr>`;
+      }
+    }
+
+    async function loadLibCategories() {
+      const select = document.getElementById('lbCategory');
+      const cats = await API.get('/public/categories');
+      select.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    }
+
+    document.getElementById('libBookForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        isbn: document.getElementById('lbIsbn').value.trim(),
+        categoryId: parseInt(document.getElementById('lbCategory').value),
+        title: document.getElementById('lbTitle').value.trim(),
+        author: document.getElementById('lbAuthor').value.trim(),
+        quantity: parseInt(document.getElementById('lbQty').value),
+        shelfLocation: document.getElementById('lbShelf').value.trim() || null,
+        description: document.getElementById('lbDesc').value.trim() || null
+      };
+      try {
+        await API.post('/librarian/books', payload);
+        Toast.show('Book added successfully.');
+        bootstrap.Modal.getInstance(document.getElementById('libBookModal')).hide();
+        e.target.reset();
+        loadLibBooks();
+      } catch (err) {
+        Toast.show(err.message, 'danger');
+      }
+    });
+
+    document.getElementById('libStudentForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        firstName: document.getElementById('lsFirst').value.trim(),
+        lastName: document.getElementById('lsLast').value.trim(),
+        email: document.getElementById('lsEmail').value.trim(),
+        password: document.getElementById('lsPassword').value,
+        department: document.getElementById('lsDept').value.trim() || null,
+        phone: document.getElementById('lsPhone').value.trim() || null
+      };
+      try {
+        await API.post('/librarian/students', payload);
+        Toast.show('Student enrolled successfully.');
+        bootstrap.Modal.getInstance(document.getElementById('libStudentModal')).hide();
+        e.target.reset();
+        loadLibStudents();
+      } catch (err) {
+        Toast.show(err.message, 'danger');
+      }
+    });
+
     async function loadLibFines() {
       const tbody = document.getElementById('lib-fines-body');
       const fines = await API.get('/librarian/fines');
@@ -393,12 +551,27 @@
           <td><span class="badge bg-light text-dark">${f.fineType}</span><br><small class="text-muted">${f.description || ''}</small></td>
           <td class="fw-bold">₹ ${f.amount.toFixed(2)}</td>
           <td class="text-success">₹ ${f.paidAmount.toFixed(2)}</td>
-          <td><span class="badge ${f.status === 'PAID' ? 'bg-success' : 'bg-danger'}">${f.status}</span></td>
+          <td><span class="badge ${f.status === 'PAID' ? 'bg-success' : (f.status === 'WAIVED' ? 'bg-secondary' : 'bg-danger')}">${f.status}</span></td>
           <td>
-            ${f.status === 'PENDING' ? `<button class="btn btn-sm btn-outline-success" onclick="quickPayFine(${f.studentId}, ${f.remainingAmount}, ${f.id})">Pay ₹ ${f.remainingAmount}</button>` : 'Cleared'}
+            ${f.status === 'PENDING'
+              ? `<button class="btn btn-sm btn-outline-success me-1" onclick="quickPayFine(${f.studentId}, ${f.remainingAmount}, ${f.id})">Pay ₹ ${f.remainingAmount}</button>
+                 <button class="btn btn-sm btn-outline-secondary" onclick="waiveFine(${f.id})">Waive</button>`
+              : f.status}
           </td>
         </tr>
       `).join('');
+    }
+
+    async function waiveFine(fineId) {
+      const reason = prompt('Reason for waiving fine:');
+      if (reason === null) return;
+      try {
+        await API.patch(`/librarian/fines/${fineId}/waive`, { reason });
+        Toast.show('Fine waived successfully.');
+        loadLibFines();
+      } catch (err) {
+        Toast.show(err.message, 'danger');
+      }
     }
 
     async function quickPayFine(studentId, amount, fineId) {

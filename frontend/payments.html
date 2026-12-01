@@ -42,19 +42,56 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
       <div>
         <h2 class="h3 fw-bold mb-1"><i class="fa-solid fa-credit-card text-primary me-2"></i>Fee &amp; Fine Collections Desk</h2>
-        <p class="text-muted mb-0">Record Counter Payments, collect fines, and verify transaction records.</p>
+        <p class="text-muted mb-0">Settle pending student fines, record Cash/UPI counter payments, and issue receipts.</p>
       </div>
       <div>
-        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#recordPaymentModal">
+        <button class="btn btn-primary" onclick="openRecordPaymentModal()">
           <i class="fa-solid fa-money-bill-wave me-1"></i> Record New Payment
         </button>
       </div>
     </div>
 
-    <div class="card shadow-sm border-0">
+    <!-- Pending Fines Quick Settle -->
+    <div class="card shadow-sm border-0 mb-4">
       <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-        <h5 class="fw-bold mb-0">Recent Transaction History</h5>
-        <button class="btn btn-sm btn-outline-secondary" onclick="loadPayments()"><i class="fa-solid fa-arrows-rotate me-1"></i> Refresh</button>
+        <h5 class="fw-bold mb-0"><i class="fa-solid fa-triangle-exclamation text-danger me-2"></i>Pending Student Fines</h5>
+        <span class="badge bg-danger" id="pendingFinesCount">0 Pending</span>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th class="ps-4">Fine ID</th>
+                <th>Student</th>
+                <th>Reason</th>
+                <th>Total Fine</th>
+                <th>Remaining Due</th>
+                <th class="text-end pe-4">Action</th>
+              </tr>
+            </thead>
+            <tbody id="pendingFinesBody">
+              <tr><td colspan="6" class="text-center py-3 text-muted">Loading fines...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Payments Ledger -->
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h5 class="fw-bold mb-0">Transaction History</h5>
+        <div class="d-flex gap-2 flex-wrap">
+          <input type="text" id="paySearch" class="form-control form-control-sm" placeholder="Search receipt/student..." style="width:190px;" oninput="renderPayments()">
+          <select id="payMethodFilter" class="form-select form-select-sm" style="width:140px;" onchange="renderPayments()">
+            <option value="ALL">All Methods</option>
+            <option value="CASH">CASH</option>
+            <option value="UPI">UPI</option>
+            <option value="GATEWAY_ONLINE">GATEWAY</option>
+          </select>
+          <button class="btn btn-sm btn-outline-secondary" onclick="loadPaymentDeskData()"><i class="fa-solid fa-arrows-rotate"></i></button>
+        </div>
       </div>
       <div class="card-body p-0">
         <div class="table-responsive">
@@ -89,7 +126,9 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <form id="payForm" onsubmit="handlePaymentSubmit(event)">
+          <input type="hidden" id="payFineId">
           <div class="modal-body">
+            <div id="fineSettlementBanner" class="alert alert-warning small py-2 d-none"></div>
             <div class="mb-3">
               <label class="form-label fw-semibold">Student *</label>
               <select id="payStudentSelect" class="form-select" required>
@@ -128,7 +167,7 @@
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="submit" class="btn btn-primary"><i class="fa-solid fa-receipt me-1"></i> Record &amp; Issue Receipt</button>
+            <button type="submit" id="paySubmitBtn" class="btn btn-primary"><i class="fa-solid fa-receipt me-1"></i> Record &amp; Issue Receipt</button>
           </div>
         </form>
       </div>
@@ -138,12 +177,15 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/auth.js"></script>
+  <script src="assets/js/components.js"></script>
   <script>
+    let allPayments = [];
+
     document.addEventListener('DOMContentLoaded', () => {
       if (!AuthGuard.checkAccess(['ROLE_ADMIN', 'ROLE_LIBRARIAN'])) return;
       document.getElementById('dashNavLink').href = AuthGuard.getDashboardHome();
       loadStudentsDropdown();
-      loadPayments();
+      loadPaymentDeskData();
     });
 
     async function loadStudentsDropdown() {
@@ -157,57 +199,118 @@
       }
     }
 
-    async function loadPayments() {
+    async function loadPaymentDeskData() {
       try {
-        const payments = await API.get('/librarian/payments');
-        const tbody = document.getElementById('paymentsTableBody');
-        if (!payments.length) {
-          tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No payment records found.</td></tr>';
-          return;
-        }
-        tbody.innerHTML = payments.map(p => `
-          <tr>
-            <td class="ps-4 font-monospace fw-bold text-primary">${p.receiptNumber || 'N/A'}</td>
-            <td>
-              <div class="fw-semibold">${p.studentName}</div>
-              <small class="text-muted">${p.studentCode}</small>
-            </td>
-            <td><span class="badge bg-light text-dark border">${p.paymentType}</span></td>
-            <td><span class="badge bg-secondary">${p.paymentMethod}</span></td>
-            <td class="fw-bold text-success">₹${parseFloat(p.amount).toFixed(2)}</td>
-            <td><code class="small">${p.transactionReference || 'N/A'}</code></td>
-            <td><span class="badge bg-success">${p.status}</span></td>
-            <td class="text-end pe-4">
-              ${p.receiptId
-                ? `<button class="btn btn-sm btn-outline-primary" onclick="downloadReceiptPdf(${p.receiptId}, '${p.receiptNumber || ''}')"><i class="fa-solid fa-file-pdf me-1"></i> PDF</button>`
-                : '-'}
-            </td>
-          </tr>
-        `).join('');
+        const [payments, fines] = await Promise.all([
+          API.get('/librarian/payments'),
+          API.get('/librarian/fines')
+        ]);
+        allPayments = payments;
+        renderPendingFines(fines.filter(f => f.status === 'PENDING'));
+        renderPayments();
       } catch (err) {
-        Toast.show('Failed to load payments: ' + err.message, 'danger');
+        Toast.show('Failed to load payment desk: ' + err.message, 'danger');
       }
+    }
+
+    function renderPendingFines(pendingFines) {
+      document.getElementById('pendingFinesCount').innerText = `${pendingFines.length} Pending`;
+      const tbody = document.getElementById('pendingFinesBody');
+      if (!pendingFines.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-3 text-success">No pending student fines!</td></tr>';
+        return;
+      }
+      tbody.innerHTML = pendingFines.map(f => `
+        <tr>
+          <td class="ps-4 font-monospace">#${f.id}</td>
+          <td><div class="fw-semibold">${f.studentName}</div><small class="text-muted">${f.studentCode}</small></td>
+          <td><span class="badge bg-light text-dark border">${f.fineType}</span> <small class="text-muted">${f.description || ''}</small></td>
+          <td>₹${parseFloat(f.amount).toFixed(2)}</td>
+          <td class="fw-bold text-danger">₹${parseFloat(f.remainingAmount).toFixed(2)}</td>
+          <td class="text-end pe-4">
+            <button class="btn btn-sm btn-success" onclick="openSettleFineModal(${f.id}, ${f.studentId}, ${f.remainingAmount}, '${f.studentName.replace(/'/g, "\\'")}')">
+              <i class="fa-solid fa-money-bill-wave me-1"></i> Settle Fine
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderPayments() {
+      const q = document.getElementById('paySearch').value.toLowerCase();
+      const method = document.getElementById('payMethodFilter').value;
+      const filtered = allPayments.filter(p => {
+        const matchQ = !q || (p.receiptNumber && p.receiptNumber.toLowerCase().includes(q)) || p.studentName.toLowerCase().includes(q) || p.studentCode.toLowerCase().includes(q);
+        const matchM = method === 'ALL' || p.paymentMethod === method;
+        return matchQ && matchM;
+      });
+      const tbody = document.getElementById('paymentsTableBody');
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No payment records found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered.map(p => `
+        <tr>
+          <td class="ps-4 font-monospace fw-bold text-primary">${p.receiptNumber || 'N/A'}</td>
+          <td><div class="fw-semibold">${p.studentName}</div><small class="text-muted">${p.studentCode}</small></td>
+          <td><span class="badge bg-light text-dark border">${p.paymentType}</span></td>
+          <td><span class="badge bg-secondary">${p.paymentMethod}</span></td>
+          <td class="fw-bold text-success">₹${parseFloat(p.amount).toFixed(2)}</td>
+          <td><code class="small">${p.transactionReference || 'N/A'}</code></td>
+          <td><span class="badge bg-success">${p.status}</span></td>
+          <td class="text-end pe-4">
+            ${p.receiptId
+              ? `<button class="btn btn-sm btn-outline-primary" onclick="downloadReceiptPdf(${p.receiptId}, '${p.receiptNumber || ''}')"><i class="fa-solid fa-file-pdf me-1"></i> PDF</button>`
+              : '-'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openRecordPaymentModal() {
+      document.getElementById('payForm').reset();
+      document.getElementById('payFineId').value = '';
+      document.getElementById('fineSettlementBanner').classList.add('d-none');
+      new bootstrap.Modal(document.getElementById('recordPaymentModal')).show();
+    }
+
+    function openSettleFineModal(fineId, studentId, amount, studentName) {
+      document.getElementById('payForm').reset();
+      document.getElementById('payFineId').value = fineId;
+      document.getElementById('payStudentSelect').value = studentId;
+      document.getElementById('payType').value = 'FINE_PAYMENT';
+      document.getElementById('payAmount').value = parseFloat(amount).toFixed(2);
+      document.getElementById('payRemarks').value = `Settlement for Fine #${fineId}`;
+      const banner = document.getElementById('fineSettlementBanner');
+      banner.textContent = `Settling Pending Fine #${fineId} for ${studentName} (Due: ₹${parseFloat(amount).toFixed(2)})`;
+      banner.classList.remove('d-none');
+      new bootstrap.Modal(document.getElementById('recordPaymentModal')).show();
     }
 
     async function handlePaymentSubmit(e) {
       e.preventDefault();
+      const btn = document.getElementById('paySubmitBtn');
+      const fineIdVal = document.getElementById('payFineId').value;
       const payload = {
         studentId: parseInt(document.getElementById('payStudentSelect').value),
         paymentType: document.getElementById('payType').value,
         paymentMethod: document.getElementById('payMethod').value,
         amount: parseFloat(document.getElementById('payAmount').value),
         transactionReference: document.getElementById('payTxnRef').value.trim() || null,
-        remarks: document.getElementById('payRemarks').value.trim() || null
+        remarks: document.getElementById('payRemarks').value.trim() || null,
+        fineId: fineIdVal ? parseInt(fineIdVal) : null
       };
-      try {
-        const res = await API.post('/librarian/payments', payload);
-        Toast.show(`Payment recorded! Receipt: ${res.receiptNumber}`, 'success');
-        bootstrap.Modal.getInstance(document.getElementById('recordPaymentModal')).hide();
-        document.getElementById('payForm').reset();
-        loadPayments();
-      } catch (err) {
-        Toast.show(err.message, 'danger');
-      }
+      await UIHelpers.withButtonLoading(btn, 'Processing...', async () => {
+        try {
+          const res = await API.post('/librarian/payments', payload);
+          Toast.show(`Payment recorded! Receipt: ${res.receiptNumber}`, 'success');
+          bootstrap.Modal.getInstance(document.getElementById('recordPaymentModal')).hide();
+          document.getElementById('payForm').reset();
+          loadPaymentDeskData();
+        } catch (err) {
+          Toast.show(err.message, 'danger');
+        }
+      });
     }
 
     async function downloadReceiptPdf(receiptId, receiptNumber) {

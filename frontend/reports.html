@@ -42,84 +42,170 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
       <div>
         <h2 class="h3 fw-bold mb-1"><i class="fa-solid fa-chart-pie text-primary me-2"></i>Circulation Reports &amp; Analytics</h2>
-        <p class="text-muted mb-0">Generate institutional audit reports and export data to CSV spreadsheets.</p>
+        <p class="text-muted mb-0">Live collection reports, overdue audits, student borrowing summaries, and CSV/PDF exports.</p>
       </div>
       <div class="d-flex gap-2">
-        <button class="btn btn-outline-secondary" onclick="loadReportData()"><i class="fa-solid fa-arrows-rotate me-1"></i> Refresh</button>
+        <button class="btn btn-outline-secondary" onclick="loadAllReports()"><i class="fa-solid fa-arrows-rotate me-1"></i> Refresh All</button>
       </div>
     </div>
 
+    <!-- Summary Metrics -->
     <div class="row g-4 mb-4">
       <div class="col-md-3">
         <div class="card shadow-sm border-0 border-start border-primary border-4">
           <div class="card-body">
-            <h6 class="text-muted text-uppercase small fw-bold">Total Catalog Titles</h6>
-            <h3 class="fw-bold mb-0" id="repTotalBooks">0</h3>
+            <h6 class="text-muted text-uppercase small fw-bold">Today's Collection</h6>
+            <h3 class="fw-bold mb-0 text-primary" id="repDailyTotal">₹0.00</h3>
+            <small class="text-muted" id="repDailyCount">0 transactions</small>
           </div>
         </div>
       </div>
       <div class="col-md-3">
         <div class="card shadow-sm border-0 border-start border-success border-4">
           <div class="card-body">
-            <h6 class="text-muted text-uppercase small fw-bold">Currently Issued Books</h6>
-            <h3 class="fw-bold mb-0 text-success" id="repIssuedBooks">0</h3>
+            <h6 class="text-muted text-uppercase small fw-bold">Monthly Collection</h6>
+            <h3 class="fw-bold mb-0 text-success" id="repMonthlyTotal">₹0.00</h3>
+            <small class="text-muted" id="repMonthlyCount">0 transactions</small>
           </div>
         </div>
       </div>
       <div class="col-md-3">
         <div class="card shadow-sm border-0 border-start border-danger border-4">
           <div class="card-body">
-            <h6 class="text-muted text-uppercase small fw-bold">Overdue Delinquencies</h6>
-            <h3 class="fw-bold mb-0 text-danger" id="repOverdueBooks">0</h3>
+            <h6 class="text-muted text-uppercase small fw-bold">Overdue Books</h6>
+            <h3 class="fw-bold mb-0 text-danger" id="repOverdueCount">0</h3>
+            <small class="text-muted">Active delinquent loans</small>
           </div>
         </div>
       </div>
       <div class="col-md-3">
         <div class="card shadow-sm border-0 border-start border-warning border-4">
           <div class="card-body">
-            <h6 class="text-muted text-uppercase small fw-bold" id="revLabel">Today's / Total Collections</h6>
-            <h3 class="fw-bold mb-0 text-warning" id="repTotalRevenue">₹0.00</h3>
+            <h6 class="text-muted text-uppercase small fw-bold">Active Students</h6>
+            <h3 class="fw-bold mb-0 text-warning" id="repStudentCount">0</h3>
+            <small class="text-muted">Tracked borrowers</small>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="row g-4">
-      <div class="col-md-4">
-        <div class="card shadow-sm border-0 h-100">
-          <div class="card-body text-center p-4">
-            <i class="fa-solid fa-file-csv fs-1 text-primary mb-3"></i>
-            <h5 class="fw-bold">Book Catalog Report</h5>
-            <p class="text-muted small">Export full inventory including ISBN, Title, Author, Category, and Stock Quantity.</p>
-            <button class="btn btn-outline-primary w-100" onclick="exportBooksCsv()">
-              <i class="fa-solid fa-download me-1"></i> Download Books CSV
-            </button>
+    <!-- Report Viewer Tabs -->
+    <ul class="nav nav-tabs mb-3" role="tablist">
+      <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabOverdue" type="button">Overdue Loans</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabDaily" type="button">Daily Collection</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabStudents" type="button">Student Activity</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabExports" type="button">CSV &amp; PDF Exports</button></li>
+    </ul>
+
+    <div class="tab-content">
+      <!-- Overdue Report -->
+      <div class="tab-pane fade show active" id="tabOverdue">
+        <div class="card shadow-sm border-0">
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr><th class="ps-4">Issue ID</th><th>Book Title</th><th>Student</th><th>Due Date</th><th>Overdue Days</th><th>Estimated Fine</th></tr>
+                </thead>
+                <tbody id="overdueReportBody"><tr><td colspan="6" class="text-center py-4 text-muted">Loading...</td></tr></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
 
-      <div class="col-md-4">
-        <div class="card shadow-sm border-0 h-100">
-          <div class="card-body text-center p-4">
-            <i class="fa-solid fa-file-csv fs-1 text-success mb-3"></i>
-            <h5 class="fw-bold">Circulation Loans Report</h5>
-            <p class="text-muted small">Export all active, returned, and overdue borrowing transactions with borrower info.</p>
-            <button class="btn btn-outline-success w-100" onclick="exportIssuesCsv()">
-              <i class="fa-solid fa-download me-1"></i> Download Loans CSV
-            </button>
+      <!-- Daily Collection Report -->
+      <div class="tab-pane fade" id="tabDaily">
+        <div class="card shadow-sm border-0">
+          <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span class="fw-bold">Daily Payment Breakdown</span>
+            <div class="d-flex gap-2">
+              <input type="date" id="dailyDatePicker" class="form-control form-control-sm">
+              <button class="btn btn-sm btn-primary" onclick="loadDailyCollection()">Load Date</button>
+            </div>
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr><th class="ps-4">Receipt #</th><th>Student</th><th>Type</th><th>Method</th><th>Amount</th><th>Time</th></tr>
+                </thead>
+                <tbody id="dailyReportBody"><tr><td colspan="6" class="text-center py-4 text-muted">Loading...</td></tr></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
 
-      <div class="col-md-4">
-        <div class="card shadow-sm border-0 h-100">
-          <div class="card-body text-center p-4">
-            <i class="fa-solid fa-file-csv fs-1 text-warning mb-3"></i>
-            <h5 class="fw-bold">Financial Collections Report</h5>
-            <p class="text-muted small">Export counter collections ledger with receipt numbers, amounts, and payment methods.</p>
-            <button class="btn btn-outline-warning text-dark w-100" onclick="exportPaymentsCsv()">
-              <i class="fa-solid fa-download me-1"></i> Download Financial CSV
-            </button>
+      <!-- Student Activity Report -->
+      <div class="tab-pane fade" id="tabStudents">
+        <div class="card shadow-sm border-0">
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr><th class="ps-4">Code</th><th>Student Name</th><th>Department</th><th>Status</th><th>Active Loans</th><th>Total Loans</th><th>Pending Fines</th><th>Total Paid</th></tr>
+                </thead>
+                <tbody id="studentReportBody"><tr><td colspan="8" class="text-center py-4 text-muted">Loading...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Backend CSV & PDF Exports -->
+      <div class="tab-pane fade" id="tabExports">
+        <div class="row g-4">
+          <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100"><div class="card-body text-center p-4">
+              <i class="fa-solid fa-file-csv fs-1 text-primary mb-2"></i>
+              <h5 class="fw-bold">Books Catalog (CSV)</h5>
+              <button class="btn btn-outline-primary w-100 mt-2" onclick="exportBackendCsv('books')">Download CSV</button>
+            </div></div>
+          </div>
+          <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100"><div class="card-body text-center p-4">
+              <i class="fa-solid fa-file-csv fs-1 text-success mb-2"></i>
+              <h5 class="fw-bold">Book Issues &amp; Loans (CSV)</h5>
+              <button class="btn btn-outline-success w-100 mt-2" onclick="exportBackendCsv('issues')">Download CSV</button>
+            </div></div>
+          </div>
+          <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100"><div class="card-body text-center p-4">
+              <i class="fa-solid fa-file-csv fs-1 text-info mb-2"></i>
+              <h5 class="fw-bold">Book Returns (CSV)</h5>
+              <button class="btn btn-outline-info text-dark w-100 mt-2" onclick="exportBackendCsv('returns')">Download CSV</button>
+            </div></div>
+          </div>
+          <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100"><div class="card-body text-center p-4">
+              <i class="fa-solid fa-file-pdf fs-1 text-danger mb-2"></i>
+              <h5 class="fw-bold">Overdue Report (CSV / PDF)</h5>
+              <div class="d-flex gap-2 mt-2">
+                <button class="btn btn-outline-secondary w-50" onclick="exportBackendCsv('overdue')">CSV</button>
+                <button class="btn btn-danger w-50" onclick="exportBackendPdf('overdue')">PDF</button>
+              </div>
+            </div></div>
+          </div>
+          <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100"><div class="card-body text-center p-4">
+              <i class="fa-solid fa-file-pdf fs-1 text-warning mb-2"></i>
+              <h5 class="fw-bold">Payments Ledger (CSV / PDF)</h5>
+              <div class="d-flex gap-2 mt-2">
+                <button class="btn btn-outline-secondary w-50" onclick="exportBackendCsv('payments')">CSV</button>
+                <button class="btn btn-warning text-dark w-50" onclick="exportBackendPdf('payments')">PDF</button>
+              </div>
+            </div></div>
+          </div>
+          <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100"><div class="card-body text-center p-4">
+              <i class="fa-solid fa-file-pdf fs-1 text-primary mb-2"></i>
+              <h5 class="fw-bold">Daily Collection &amp; Students</h5>
+              <div class="d-flex gap-2 mt-2">
+                <button class="btn btn-outline-primary w-50" onclick="exportBackendCsv('students')">Students CSV</button>
+                <button class="btn btn-primary w-50" onclick="exportBackendPdf('daily-collection')">Daily PDF</button>
+              </div>
+            </div></div>
           </div>
         </div>
       </div>
@@ -133,82 +219,120 @@
     document.addEventListener('DOMContentLoaded', () => {
       if (!AuthGuard.checkAccess(['ROLE_ADMIN', 'ROLE_LIBRARIAN'])) return;
       document.getElementById('dashNavLink').href = AuthGuard.getDashboardHome();
-      loadReportData();
+      document.getElementById('dailyDatePicker').value = new Date().toISOString().split('T')[0];
+      loadAllReports();
     });
 
-    async function loadReportData() {
-      const user = API.getCurrentUser();
-      const isAdmin = user?.roles?.includes('ROLE_ADMIN');
+    async function loadAllReports() {
       try {
-        if (isAdmin) {
-          const stats = await API.get('/admin/dashboard');
-          document.getElementById('repTotalBooks').innerText = stats.totalBookTitles || 0;
-          document.getElementById('repIssuedBooks').innerText = stats.issuedBooks || 0;
-          document.getElementById('repOverdueBooks').innerText = stats.overdueBooks || 0;
-          document.getElementById('revLabel').innerText = 'Total Revenue Collected';
-          document.getElementById('repTotalRevenue').innerText = `₹${(stats.totalRevenue || 0).toFixed(2)}`;
-        } else {
-          const stats = await API.get('/librarian/dashboard');
-          document.getElementById('repTotalBooks').innerText = stats.totalBookTitles || 0;
-          document.getElementById('repIssuedBooks').innerText = stats.issuedBooks || 0;
-          document.getElementById('repOverdueBooks').innerText = stats.overdueBooks || 0;
-          document.getElementById('revLabel').innerText = "Today's Collections";
-          document.getElementById('repTotalRevenue').innerText = `₹${(stats.todayCollections || 0).toFixed(2)}`;
+        const [monthly, overdue, students] = await Promise.all([
+          API.get('/reports/monthly-collection'),
+          API.get('/reports/overdue'),
+          API.get('/reports/students')
+        ]);
+        document.getElementById('repMonthlyTotal').innerText = `₹${parseFloat(monthly.totalAmount || 0).toFixed(2)}`;
+        document.getElementById('repMonthlyCount').innerText = `${monthly.transactionCount} transaction(s)`;
+        document.getElementById('repOverdueCount').innerText = overdue.length;
+        document.getElementById('repStudentCount').innerText = students.length;
+
+        renderOverdue(overdue);
+        renderStudentReport(students);
+        loadDailyCollection();
+      } catch (err) {
+        Toast.show('Failed to load reports: ' + err.message, 'danger');
+      }
+    }
+
+    async function loadDailyCollection() {
+      const dateVal = document.getElementById('dailyDatePicker').value;
+      try {
+        const daily = await API.get(`/reports/daily-collection?date=${dateVal}`);
+        document.getElementById('repDailyTotal').innerText = `₹${parseFloat(daily.totalAmount || 0).toFixed(2)}`;
+        document.getElementById('repDailyCount').innerText = `${daily.transactionCount} transaction(s)`;
+        const tbody = document.getElementById('dailyReportBody');
+        if (!daily.transactions || !daily.transactions.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No collections recorded for this date.</td></tr>';
+          return;
         }
+        tbody.innerHTML = daily.transactions.map(t => `
+          <tr>
+            <td class="ps-4 font-monospace fw-bold">${t.receiptNumber || t.paymentUuid}</td>
+            <td>${t.studentName} <small class="text-muted">(${t.studentCode})</small></td>
+            <td><span class="badge bg-light text-dark border">${t.paymentType}</span></td>
+            <td><span class="badge bg-secondary">${t.paymentMethod}</span></td>
+            <td class="fw-bold text-success">₹${parseFloat(t.amount).toFixed(2)}</td>
+            <td>${t.paymentDate ? new Date(t.paymentDate).toLocaleTimeString() : '-'}</td>
+          </tr>
+        `).join('');
       } catch (err) {
-        console.error(err);
+        Toast.show(err.message, 'danger');
       }
     }
 
-    async function exportBooksCsv() {
+    function renderOverdue(list) {
+      const tbody = document.getElementById('overdueReportBody');
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-success">No overdue loans!</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(o => `
+        <tr>
+          <td class="ps-4 font-monospace">#${o.id}</td>
+          <td class="fw-semibold">${o.bookTitle}</td>
+          <td>${o.studentName} <small class="text-muted">(${o.studentCode})</small></td>
+          <td class="text-danger fw-bold">${o.dueDate}</td>
+          <td><span class="badge bg-danger">${o.overdueDays} Days</span></td>
+          <td class="fw-bold text-danger">₹${parseFloat(o.estimatedFine).toFixed(2)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderStudentReport(list) {
+      const tbody = document.getElementById('studentReportBody');
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No student records found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(s => `
+        <tr>
+          <td class="ps-4 font-monospace fw-bold text-primary">${s.studentCode}</td>
+          <td class="fw-semibold">${s.fullName}<br><small class="text-muted">${s.email}</small></td>
+          <td>${s.department || '-'}</td>
+          <td><span class="badge ${s.membershipStatus === 'ACTIVE' ? 'bg-success' : 'bg-warning text-dark'}">${s.membershipStatus}</span></td>
+          <td>${s.activeLoans}</td>
+          <td>${s.totalLoans}</td>
+          <td class="text-danger fw-bold">₹${parseFloat(s.pendingFines).toFixed(2)}</td>
+          <td class="text-success fw-bold">₹${parseFloat(s.totalPaid).toFixed(2)}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function exportBackendCsv(type) {
       try {
-        const books = await API.get('/public/books');
-        let csv = 'ISBN,Title,Author,Category,Total Quantity,Available Quantity,Shelf\n';
-        books.forEach(b => {
-          csv += `"${b.isbn}","${b.title}","${b.author}","${b.categoryName || ''}",${b.quantity},${b.availableQuantity},"${b.shelfLocation || ''}"\n`;
-        });
-        downloadBlobCsv(csv, 'Library-Books-Catalog.csv');
+        const res = await fetch(`${API.baseUrl}/reports/export/${type}/csv`, { credentials: 'include' });
+        if (!res.ok) throw new Error('Failed to export CSV report.');
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `library-${type}-report.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+        Toast.show(`Downloaded library-${type}-report.csv`, 'success');
       } catch (err) {
-        Toast.show('Failed to export books: ' + err.message, 'danger');
+        Toast.show(err.message, 'danger');
       }
     }
 
-    async function exportIssuesCsv() {
+    async function exportBackendPdf(type) {
       try {
-        const issues = await API.get('/librarian/issues');
-        let csv = 'Issue ID,Book Title,ISBN,Student Name,Student Code,Issue Date,Due Date,Status,Late Days\n';
-        issues.forEach(i => {
-          csv += `${i.id},"${i.bookTitle}","${i.bookIsbn}","${i.studentName}","${i.studentCode}","${i.issueDate || ''}","${i.dueDate || ''}","${i.status}",${i.overdueDays || 0}\n`;
-        });
-        downloadBlobCsv(csv, 'Circulation-Loans-Report.csv');
+        await API.download(`/reports/export/${type}/pdf`, `library-${type}-report.pdf`);
+        Toast.show(`Downloaded library-${type}-report.pdf`, 'success');
       } catch (err) {
-        Toast.show('Failed to export issues: ' + err.message, 'danger');
+        Toast.show(err.message, 'danger');
       }
-    }
-
-    async function exportPaymentsCsv() {
-      try {
-        const payments = await API.get('/librarian/payments');
-        let csv = 'Receipt No,Student Name,Student Code,Payment Type,Method,Amount,Txn Reference,Date,Status\n';
-        payments.forEach(p => {
-          csv += `"${p.receiptNumber || ''}","${p.studentName}","${p.studentCode}","${p.paymentType}","${p.paymentMethod}",${p.amount},"${p.transactionReference || ''}","${p.paymentDate || ''}","${p.status}"\n`;
-        });
-        downloadBlobCsv(csv, 'Financial-Collections-Ledger.csv');
-      } catch (err) {
-        Toast.show('Failed to export payments: ' + err.message, 'danger');
-      }
-    }
-
-    function downloadBlobCsv(csvContent, filename) {
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', filename);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      Toast.show(`Exported ${filename}`, 'success');
     }
   </script>
 </body>

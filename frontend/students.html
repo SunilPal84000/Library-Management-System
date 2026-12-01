@@ -42,7 +42,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
       <div>
         <h2 class="h3 fw-bold mb-1"><i class="fa-solid fa-user-graduate text-primary me-2"></i>Student Membership Directory</h2>
-        <p class="text-muted mb-0">View registered students, verify active borrowing status, and manage memberships.</p>
+        <p class="text-muted mb-0">Enroll, edit, search, sort, and manage student library memberships.</p>
       </div>
       <div class="d-flex gap-2 mt-2 mt-md-0">
         <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#enrollStudentModal">
@@ -51,17 +51,34 @@
       </div>
     </div>
 
+    <!-- Search, Filter & Sort -->
     <div class="card shadow-sm border-0 mb-4">
       <div class="card-body">
         <div class="row g-3">
-          <div class="col-md-10">
+          <div class="col-md-5">
             <div class="input-group">
               <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
-              <input type="text" id="studentSearchInput" class="form-control" placeholder="Search by Student ID, Name, Department, or Email..." onkeyup="filterStudents()">
+              <input type="text" id="studentSearchInput" class="form-control" placeholder="Search Student ID, Name, Department, or Email..." oninput="applyStudentFilters()">
             </div>
           </div>
-          <div class="col-md-2">
-            <button class="btn btn-outline-secondary w-100" onclick="loadStudents()"><i class="fa-solid fa-arrows-rotate me-1"></i> Refresh</button>
+          <div class="col-md-3">
+            <select id="statusFilter" class="form-select" onchange="applyStudentFilters()">
+              <option value="ALL">All Membership Statuses</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="SUSPENDED">SUSPENDED</option>
+              <option value="PENDING">PENDING</option>
+              <option value="EXPIRED">EXPIRED</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <select id="studentSort" class="form-select" onchange="applyStudentFilters()">
+              <option value="fullName:asc">Sort: Name (A-Z)</option>
+              <option value="fullName:desc">Sort: Name (Z-A)</option>
+              <option value="studentCode:asc">Sort: Student Code</option>
+            </select>
+          </div>
+          <div class="col-md-1">
+            <button class="btn btn-outline-secondary w-100" title="Refresh" onclick="loadStudents()"><i class="fa-solid fa-arrows-rotate"></i></button>
           </div>
         </div>
       </div>
@@ -102,43 +119,57 @@
         <form id="enrollForm" onsubmit="handleEnrollStudent(event)">
           <div class="modal-body">
             <div class="row g-3">
-              <div class="col-md-6">
-                <label class="form-label fw-semibold">First Name *</label>
-                <input type="text" name="firstName" class="form-control" required placeholder="First Name">
-              </div>
-              <div class="col-md-6">
-                <label class="form-label fw-semibold">Last Name *</label>
-                <input type="text" name="lastName" class="form-control" required placeholder="Last Name">
-              </div>
-              <div class="col-md-6">
-                <label class="form-label fw-semibold">Email Address *</label>
-                <input type="email" name="email" class="form-control" required placeholder="student@university.edu">
-              </div>
-              <div class="col-md-6">
-                <label class="form-label fw-semibold">Temporary Password *</label>
-                <input type="password" name="password" class="form-control" required minlength="6" value="Student@2026!">
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fw-semibold">Department</label>
-                <input type="text" name="department" class="form-control" placeholder="e.g. Computer Science">
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fw-semibold">Semester</label>
-                <input type="text" name="semester" class="form-control" placeholder="e.g. 4th Semester">
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fw-semibold">Phone Number</label>
-                <input type="text" name="phone" class="form-control" placeholder="+91 9876543210">
-              </div>
-              <div class="col-12">
-                <label class="form-label fw-semibold">Address / Hostel</label>
-                <input type="text" name="address" class="form-control" placeholder="Hostel Block, Room #">
-              </div>
+              <div class="col-md-6"><label class="form-label fw-semibold">First Name *</label><input type="text" name="firstName" class="form-control" required></div>
+              <div class="col-md-6"><label class="form-label fw-semibold">Last Name *</label><input type="text" name="lastName" class="form-control" required></div>
+              <div class="col-md-6"><label class="form-label fw-semibold">Email Address *</label><input type="email" name="email" class="form-control" required></div>
+              <div class="col-md-6"><label class="form-label fw-semibold">Temporary Password *</label><input type="password" name="password" class="form-control" required minlength="6" value="Student@2026!"></div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Department</label><input type="text" name="department" class="form-control"></div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Semester</label><input type="text" name="semester" class="form-control"></div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Phone Number</label><input type="text" name="phone" class="form-control"></div>
+              <div class="col-12"><label class="form-label fw-semibold">Address / Hostel</label><input type="text" name="address" class="form-control"></div>
             </div>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save me-1"></i> Register Student</button>
+            <button type="submit" id="enrollBtn" class="btn btn-primary"><i class="fa-solid fa-save me-1"></i> Register Student</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Student Modal -->
+  <div class="modal fade" id="editStudentModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-pen text-primary me-2"></i>Edit Student Profile</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="editStudentForm" onsubmit="handleUpdateStudent(event)">
+          <input type="hidden" id="editStuId">
+          <div class="modal-body">
+            <div class="row g-3">
+              <div class="col-md-6"><label class="form-label fw-semibold">First Name *</label><input type="text" id="esFirst" class="form-control" required></div>
+              <div class="col-md-6"><label class="form-label fw-semibold">Last Name *</label><input type="text" id="esLast" class="form-control" required></div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Phone</label><input type="text" id="esPhone" class="form-control"></div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Department</label><input type="text" id="esDept" class="form-control"></div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Semester</label><input type="text" id="esSem" class="form-control"></div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Membership Status</label>
+                <select id="esStatus" class="form-select">
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="SUSPENDED">SUSPENDED</option>
+                  <option value="PENDING">PENDING</option>
+                  <option value="EXPIRED">EXPIRED</option>
+                </select>
+              </div>
+              <div class="col-md-6"><label class="form-label fw-semibold">Address</label><input type="text" id="esAddress" class="form-control"></div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" id="updateStuBtn" class="btn btn-primary"><i class="fa-solid fa-save me-1"></i> Save Changes</button>
           </div>
         </form>
       </div>
@@ -148,6 +179,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/auth.js"></script>
+  <script src="assets/js/components.js"></script>
   <script>
     let allStudents = [];
 
@@ -160,10 +192,24 @@
     async function loadStudents() {
       try {
         allStudents = await API.get('/librarian/students');
-        renderStudents(allStudents);
+        applyStudentFilters();
       } catch (err) {
         Toast.show('Failed to load students: ' + err.message, 'danger');
       }
+    }
+
+    function applyStudentFilters() {
+      const q = document.getElementById('studentSearchInput').value.toLowerCase();
+      const status = document.getElementById('statusFilter').value;
+      const [sortField, sortDir] = document.getElementById('studentSort').value.split(':');
+
+      let filtered = allStudents.filter(s => {
+        const matchesQ = !q || s.studentCode.toLowerCase().includes(q) || s.fullName.toLowerCase().includes(q) || s.email.toLowerCase().includes(q) || (s.department && s.department.toLowerCase().includes(q));
+        const matchesStatus = status === 'ALL' || s.membershipStatus === status;
+        return matchesQ && matchesStatus;
+      });
+      filtered = UIHelpers.sortByField(filtered, sortField, sortDir);
+      renderStudents(filtered);
     }
 
     function renderStudents(students) {
@@ -185,28 +231,24 @@
             </span>
           </td>
           <td class="text-end pe-4">
-            <button class="btn btn-sm ${s.membershipStatus === 'ACTIVE' ? 'btn-outline-warning' : 'btn-outline-success'}" onclick="toggleStatus(${s.id})">
-              ${s.membershipStatus === 'ACTIVE' ? '<i class="fa-solid fa-pause me-1"></i> Suspend' : '<i class="fa-solid fa-play me-1"></i> Activate'}
+            <button class="btn btn-sm btn-outline-primary me-1" title="Edit Student" onclick="openEditStudent(${s.id})">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </button>
+            <button class="btn btn-sm ${s.membershipStatus === 'ACTIVE' ? 'btn-outline-warning' : 'btn-outline-success'} me-1" onclick="toggleStatus(${s.id})">
+              ${s.membershipStatus === 'ACTIVE' ? 'Suspend' : 'Activate'}
+            </button>
+            <button class="btn btn-sm btn-outline-danger" title="Deactivate" onclick="deactivateStudent(${s.id}, '${s.fullName.replace(/'/g, "\\'")}')">
+              <i class="fa-solid fa-user-slash"></i>
             </button>
           </td>
         </tr>
       `).join('');
     }
 
-    function filterStudents() {
-      const q = document.getElementById('studentSearchInput').value.toLowerCase();
-      const filtered = allStudents.filter(s =>
-        s.studentCode.toLowerCase().includes(q) ||
-        s.fullName.toLowerCase().includes(q) ||
-        s.email.toLowerCase().includes(q) ||
-        (s.department && s.department.toLowerCase().includes(q))
-      );
-      renderStudents(filtered);
-    }
-
     async function handleEnrollStudent(e) {
       e.preventDefault();
       const form = e.target;
+      const btn = document.getElementById('enrollBtn');
       const payload = {
         firstName: form.firstName.value.trim(),
         lastName: form.lastName.value.trim(),
@@ -217,15 +259,56 @@
         phone: form.phone.value.trim() || null,
         address: form.address.value.trim() || null
       };
-      try {
-        await API.post('/librarian/students', payload);
-        Toast.show('Student successfully enrolled!', 'success');
-        bootstrap.Modal.getInstance(document.getElementById('enrollStudentModal')).hide();
-        form.reset();
-        loadStudents();
-      } catch (err) {
-        Toast.show(err.message, 'danger');
-      }
+      await UIHelpers.withButtonLoading(btn, 'Registering...', async () => {
+        try {
+          await API.post('/librarian/students', payload);
+          Toast.show('Student successfully enrolled!', 'success');
+          bootstrap.Modal.getInstance(document.getElementById('enrollStudentModal')).hide();
+          form.reset();
+          loadStudents();
+        } catch (err) {
+          Toast.show(err.message, 'danger');
+        }
+      });
+    }
+
+    function openEditStudent(id) {
+      const s = allStudents.find(x => x.id === id);
+      if (!s) return;
+      document.getElementById('editStuId').value = s.id;
+      document.getElementById('esFirst').value = s.firstName;
+      document.getElementById('esLast').value = s.lastName;
+      document.getElementById('esPhone').value = s.phone || '';
+      document.getElementById('esDept').value = s.department || '';
+      document.getElementById('esSem').value = s.semester || '';
+      document.getElementById('esAddress').value = s.address || '';
+      document.getElementById('esStatus').value = s.membershipStatus;
+      new bootstrap.Modal(document.getElementById('editStudentModal')).show();
+    }
+
+    async function handleUpdateStudent(e) {
+      e.preventDefault();
+      const id = document.getElementById('editStuId').value;
+      const btn = document.getElementById('updateStuBtn');
+      const payload = {
+        firstName: document.getElementById('esFirst').value.trim(),
+        lastName: document.getElementById('esLast').value.trim(),
+        phone: document.getElementById('esPhone').value.trim() || null,
+        department: document.getElementById('esDept').value.trim() || null,
+        semester: document.getElementById('esSem').value.trim() || null,
+        address: document.getElementById('esAddress').value.trim() || null,
+        membershipStatus: document.getElementById('esStatus').value
+      };
+      await UIHelpers.withButtonLoading(btn, 'Saving...', async () => {
+        try {
+          await API.put(`/librarian/students/${id}`, payload);
+          Toast.show('Student profile updated!', 'success');
+          bootstrap.Modal.getInstance(document.getElementById('editStudentModal')).hide();
+          loadStudents();
+        } catch (err) {
+          Toast.show(err.message, 'danger');
+        }
+      });
     }
 
     async function toggleStatus(id) {
@@ -241,9 +324,20 @@
           semester: s.semester,
           address: s.address,
           membershipStatus: newStatus,
-          active: s.active
+          active: newStatus === 'ACTIVE'
         });
         Toast.show(`Student status updated to ${newStatus}`, 'success');
+        loadStudents();
+      } catch (err) {
+        Toast.show(err.message, 'danger');
+      }
+    }
+
+    async function deactivateStudent(id, name) {
+      if (!confirm(`Deactivate student account "${name}"? Active loans must be returned first.`)) return;
+      try {
+        await API.delete(`/librarian/students/${id}`);
+        Toast.show('Student account deactivated.', 'success');
         loadStudents();
       } catch (err) {
         Toast.show(err.message, 'danger');

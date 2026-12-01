@@ -50,7 +50,7 @@
               <div class="mb-3">
                 <label class="form-label fw-semibold">Select Student *</label>
                 <select id="issueStudentSelect" class="form-select" required>
-                  <option value="">Choose a student...</option>
+                  <option value="">Choose an active student...</option>
                 </select>
               </div>
               <div class="mb-3">
@@ -67,7 +67,7 @@
                 <label class="form-label fw-semibold">Circulation Remarks</label>
                 <input type="text" id="issueRemarks" class="form-control" placeholder="Optional notes...">
               </div>
-              <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+              <button type="submit" id="issueSubmitBtn" class="btn btn-primary w-100 py-2 fw-semibold">
                 <i class="fa-solid fa-check me-1"></i> Confirm &amp; Issue Book
               </button>
             </form>
@@ -76,6 +76,7 @@
       </div>
 
       <div class="col-lg-8">
+        <!-- Student Borrow Requests -->
         <div class="card shadow-sm border-0 mb-4">
           <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
             <h5 class="fw-bold mb-0"><i class="fa-solid fa-bell text-warning me-2"></i>Online Student Requests</h5>
@@ -93,17 +94,27 @@
                   </tr>
                 </thead>
                 <tbody id="requestsTableBody">
-                  <tr><td colspan="4" class="text-center py-3 text-muted">No pending borrow requests.</td></tr>
+                  <tr><td colspan="4" class="text-center py-3 text-muted">Loading requests...</td></tr>
                 </tbody>
               </table>
             </div>
           </div>
         </div>
 
+        <!-- Circulation Records with Search/Filter/Sort -->
         <div class="card shadow-sm border-0">
-          <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-            <h5 class="fw-bold mb-0"><i class="fa-solid fa-clock-rotate-left text-primary me-2"></i>Active Issued Books</h5>
-            <button class="btn btn-sm btn-outline-secondary" onclick="loadCirculationData()"><i class="fa-solid fa-arrows-rotate"></i> Refresh</button>
+          <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="fw-bold mb-0"><i class="fa-solid fa-clock-rotate-left text-primary me-2"></i>Circulation Ledger</h5>
+            <div class="d-flex gap-2 flex-wrap">
+              <input type="text" id="issueSearchInput" class="form-control form-control-sm" placeholder="Search book/student..." style="width:180px;" oninput="applyIssueFilter()">
+              <select id="issueStatusFilter" class="form-select form-select-sm" style="width:140px;" onchange="applyIssueFilter()">
+                <option value="ISSUED">ISSUED</option>
+                <option value="ALL">All Statuses</option>
+                <option value="RETURNED">RETURNED</option>
+                <option value="REJECTED">REJECTED</option>
+              </select>
+              <button class="btn btn-sm btn-outline-secondary" onclick="loadCirculationData()"><i class="fa-solid fa-arrows-rotate"></i></button>
+            </div>
           </div>
           <div class="card-body p-0">
             <div class="table-responsive">
@@ -118,7 +129,7 @@
                   </tr>
                 </thead>
                 <tbody id="activeIssuesTableBody">
-                  <tr><td colspan="5" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i> Loading active loans...</td></tr>
+                  <tr><td colspan="5" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i> Loading loans...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -131,7 +142,10 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/auth.js"></script>
+  <script src="assets/js/components.js"></script>
   <script>
+    let allIssues = [];
+
     function setDefaultDueDate() {
       const due = new Date();
       due.setDate(due.getDate() + 14);
@@ -154,8 +168,8 @@
         ]);
 
         const studentSel = document.getElementById('issueStudentSelect');
-        studentSel.innerHTML = '<option value="">Choose a student...</option>' +
-          students.map(s => `<option value="${s.id}">${s.studentCode} - ${s.fullName} (${s.department || 'Student'})</option>`).join('');
+        studentSel.innerHTML = '<option value="">Choose an active student...</option>' +
+          students.filter(s => s.membershipStatus === 'ACTIVE').map(s => `<option value="${s.id}">${s.studentCode} - ${s.fullName} (${s.department || 'Student'})</option>`).join('');
 
         const bookSel = document.getElementById('issueBookSelect');
         bookSel.innerHTML = '<option value="">Choose an available title...</option>' +
@@ -167,10 +181,11 @@
 
     async function loadCirculationData() {
       try {
-        const [activeIssues, requests] = await Promise.all([
-          API.get('/librarian/issues?status=ISSUED'),
+        const [issuesList, requests] = await Promise.all([
+          API.get('/librarian/issues'),
           API.get('/librarian/issues?status=REQUESTED')
         ]);
+        allIssues = issuesList;
 
         const reqTbody = document.getElementById('requestsTableBody');
         document.getElementById('pendingBadge').innerText = `${requests.length} Requests`;
@@ -189,50 +204,63 @@
             </tr>
           `).join('');
         }
-
-        const issueTbody = document.getElementById('activeIssuesTableBody');
-        if (!activeIssues.length) {
-          issueTbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No active loans currently.</td></tr>';
-        } else {
-          issueTbody.innerHTML = activeIssues.map(i => {
-            const isLate = i.overdueDays > 0;
-            return `
-              <tr>
-                <td class="ps-3 fw-semibold">${i.bookTitle}</td>
-                <td>${i.studentName} <span class="badge bg-light text-dark border">${i.studentCode}</span></td>
-                <td>${i.issueDate}</td>
-                <td>
-                  <span class="${isLate ? 'text-danger fw-bold' : ''}">${i.dueDate}</span>
-                  ${isLate ? `<span class="badge bg-danger ms-1">${i.overdueDays}d Late</span>` : ''}
-                </td>
-                <td><span class="badge ${isLate ? 'bg-danger' : 'bg-primary'}">${i.status}</span></td>
-              </tr>
-            `;
-          }).join('');
-        }
+        applyIssueFilter();
       } catch (err) {
         Toast.show('Failed to load circulation data: ' + err.message, 'danger');
       }
     }
 
+    function applyIssueFilter() {
+      const q = document.getElementById('issueSearchInput').value.toLowerCase();
+      const st = document.getElementById('issueStatusFilter').value;
+      const filtered = allIssues.filter(i => {
+        const matchQ = !q || i.bookTitle.toLowerCase().includes(q) || i.studentName.toLowerCase().includes(q) || i.studentCode.toLowerCase().includes(q);
+        const matchSt = st === 'ALL' || i.status === st;
+        return matchQ && matchSt;
+      });
+      const issueTbody = document.getElementById('activeIssuesTableBody');
+      if (!filtered.length) {
+        issueTbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No loans matching filter.</td></tr>';
+        return;
+      }
+      issueTbody.innerHTML = filtered.map(i => {
+        const isLate = i.overdueDays > 0;
+        return `
+          <tr>
+            <td class="ps-3 fw-semibold">${i.bookTitle}</td>
+            <td>${i.studentName} <span class="badge bg-light text-dark border">${i.studentCode}</span></td>
+            <td>${i.issueDate || '-'}</td>
+            <td>
+              <span class="${isLate ? 'text-danger fw-bold' : ''}">${i.dueDate || '-'}</span>
+              ${isLate ? `<span class="badge bg-danger ms-1">${i.overdueDays}d Late</span>` : ''}
+            </td>
+            <td><span class="badge ${isLate ? 'bg-danger' : (i.status === 'RETURNED' ? 'bg-success' : 'bg-primary')}">${i.status}</span></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
     async function handleIssueBook(e) {
       e.preventDefault();
+      const btn = document.getElementById('issueSubmitBtn');
       const payload = {
         studentId: parseInt(document.getElementById('issueStudentSelect').value),
         bookId: parseInt(document.getElementById('issueBookSelect').value),
         dueDate: document.getElementById('issueDueDate').value,
         remarks: document.getElementById('issueRemarks').value.trim() || null
       };
-      try {
-        await API.post('/librarian/issues', payload);
-        Toast.show('Book successfully issued!', 'success');
-        document.getElementById('issueForm').reset();
-        setDefaultDueDate();
-        loadDropdowns();
-        loadCirculationData();
-      } catch (err) {
-        Toast.show(err.message, 'danger');
-      }
+      await UIHelpers.withButtonLoading(btn, 'Issuing...', async () => {
+        try {
+          await API.post('/librarian/issues', payload);
+          Toast.show('Book successfully issued!', 'success');
+          document.getElementById('issueForm').reset();
+          setDefaultDueDate();
+          loadDropdowns();
+          loadCirculationData();
+        } catch (err) {
+          Toast.show(err.message, 'danger');
+        }
+      });
     }
 
     async function approveRequest(id) {
