@@ -1,7 +1,9 @@
 package com.library.controller;
 
 import com.library.dto.PaymentDtos;
+import com.library.entity.PaymentStatus;
 import com.library.entity.Receipt;
+import com.library.exception.BadRequestException;
 import com.library.repository.StudentRepository;
 import com.library.repository.UserRepository;
 import com.library.service.PaymentService;
@@ -77,12 +79,21 @@ public class PaymentController {
         return ResponseEntity.ok(paymentService.getReceiptsForStudent(studentId));
     }
 
+    @GetMapping("/receipts/verify/{receiptNumber}")
+    @Operation(summary = "Verify paid status and authenticity of a receipt by receipt number")
+    public ResponseEntity<PaymentDtos.ReceiptResponse> verifyReceipt(@PathVariable String receiptNumber) {
+        return ResponseEntity.ok(paymentService.verifyReceiptByNumber(receiptNumber));
+    }
+
     @GetMapping("/receipts/{id}/pdf")
     @Operation(summary = "Download verified PDF receipt")
     public ResponseEntity<byte[]> downloadPdfReceipt(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails) {
         Receipt receipt = paymentService.getReceiptEntity(id);
+        if (receipt.getPayment().getStatus() != PaymentStatus.SUCCESS) {
+            throw new BadRequestException("Cannot generate paid receipt: payment status is " + receipt.getPayment().getStatus());
+        }
 
         // Security authorization check for student role
         boolean isStudent = userDetails.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_STUDENT"));

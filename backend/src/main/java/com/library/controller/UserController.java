@@ -73,7 +73,38 @@ public class UserController {
         return ResponseEntity.ok(userService.updateStudent(id, req));
     }
 
-    // ─── Admin: Librarian Management ─────────────────────────────────
+    @DeleteMapping("/librarian/students/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    @Operation(summary = "Deactivate and suspend a student if no active book loans exist")
+    public ResponseEntity<Void> deleteStudent(@PathVariable Long id) {
+        userService.deleteStudent(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ─── Admin: User, Role & Librarian Management ────────────────────
+
+    @GetMapping("/admin/users")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "List all registered users across all roles")
+    public ResponseEntity<List<UserDtos.UserSummaryResponse>> getAllUsers() {
+        return ResponseEntity.ok(userService.getAllUsers());
+    }
+
+    @GetMapping("/admin/roles")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "List all available security roles")
+    public ResponseEntity<List<UserDtos.RoleResponse>> getAllRoles() {
+        return ResponseEntity.ok(userService.getAllRoles());
+    }
+
+    @PutMapping("/admin/users/{userId}/roles")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Update roles assigned to a specific user")
+    public ResponseEntity<UserDtos.UserSummaryResponse> updateUserRoles(
+            @PathVariable Long userId,
+            @Valid @RequestBody UserDtos.UpdateUserRolesRequest req) {
+        return ResponseEntity.ok(userService.updateUserRoles(userId, req.roles()));
+    }
 
     @GetMapping("/admin/librarians")
     @PreAuthorize("hasRole('ADMIN')")

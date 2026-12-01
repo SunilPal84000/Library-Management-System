@@ -3,9 +3,11 @@ package com.library.dto;
 import com.library.entity.MembershipStatus;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
+import java.util.Set;
 
 public class UserDtos {
 
@@ -93,5 +95,26 @@ public class UserDtos {
             String designation,
             boolean active,
             LocalDateTime createdAt
+    ) {}
+
+    public record RoleResponse(
+            Long id,
+            String name
+    ) {}
+
+    public record UserSummaryResponse(
+            Long id,
+            String email,
+            String firstName,
+            String lastName,
+            String fullName,
+            boolean active,
+            Set<String> roles,
+            LocalDateTime createdAt
+    ) {}
+
+    public record UpdateUserRolesRequest(
+            @NotEmpty(message = "At least one role must be assigned")
+            Set<String> roles
     ) {}
 }

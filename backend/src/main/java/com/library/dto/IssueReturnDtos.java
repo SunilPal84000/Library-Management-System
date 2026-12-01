@@ -89,4 +89,15 @@ public class IssueReturnDtos {
             String description,
             LocalDateTime createdAt
     ) {}
+
+    public record FineCalculationResponse(
+            Long issueId,
+            String bookTitle,
+            String studentCode,
+            String studentName,
+            LocalDate dueDate,
+            long lateDays,
+            BigDecimal ratePerDay,
+            BigDecimal calculatedFine
+    ) {}
 }

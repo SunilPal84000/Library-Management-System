@@ -9,26 +9,31 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class UserService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final StudentRepository studentRepository;
     private final LibrarianRepository librarianRepository;
+    private final BookIssueRepository bookIssueRepository;
     private final PasswordEncoder passwordEncoder;
 
     public UserService(UserRepository userRepository, RoleRepository roleRepository,
                        StudentRepository studentRepository, LibrarianRepository librarianRepository,
-                       PasswordEncoder passwordEncoder) {
+                       BookIssueRepository bookIssueRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.studentRepository = studentRepository;
         this.librarianRepository = librarianRepository;
+        this.bookIssueRepository = bookIssueRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -157,6 +162,60 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
         user.setActive(active);
         userRepository.save(user);
+    }
+
+    @Transactional
+    public void deleteStudent(Long studentId) {
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + studentId));
+        long activeLoans = bookIssueRepository.countByStudentIdAndStatusIn(
+                studentId, Set.of(IssueStatus.ISSUED, IssueStatus.OVERDUE));
+        if (activeLoans > 0) {
+            throw new BadRequestException("Cannot deactivate student while " + activeLoans + " active book loan(s) remain unreturned.");
+        }
+        student.setMembershipStatus(MembershipStatus.SUSPENDED);
+        studentRepository.save(student);
+        User user = student.getUser();
+        user.setActive(false);
+        userRepository.save(user);
+    }
+
+    public List<UserDtos.UserSummaryResponse> getAllUsers() {
+        return userRepository.findAll().stream().map(this::toUserSummaryResponse).toList();
+    }
+
+    public List<UserDtos.RoleResponse> getAllRoles() {
+        return roleRepository.findAll().stream()
+                .map(r -> new UserDtos.RoleResponse(r.getId(), r.getName().name()))
+                .toList();
+    }
+
+    @Transactional
+    public UserDtos.UserSummaryResponse updateUserRoles(Long userId, Set<String> roleNames) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        Set<Role> newRoles = new HashSet<>();
+        for (String name : roleNames) {
+            RoleName enumName;
+            try {
+                enumName = RoleName.valueOf(name.trim().toUpperCase());
+            } catch (IllegalArgumentException ex) {
+                throw new BadRequestException("Invalid role name: " + name);
+            }
+            Role role = roleRepository.findByName(enumName)
+                    .orElseThrow(() -> new ResourceNotFoundException("Role not found: " + name));
+            newRoles.add(role);
+        }
+        user.setRoles(newRoles);
+        return toUserSummaryResponse(userRepository.save(user));
+    }
+
+    public UserDtos.UserSummaryResponse toUserSummaryResponse(User u) {
+        Set<String> roles = u.getRoles().stream().map(r -> r.getName().name()).collect(Collectors.toSet());
+        return new UserDtos.UserSummaryResponse(
+                u.getId(), u.getEmail(), u.getFirstName(), u.getLastName(),
+                u.getFullName(), u.isActive(), roles, u.getCreatedAt()
+        );
     }
 
     private String generateUniqueStudentCode() {

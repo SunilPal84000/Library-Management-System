@@ -97,6 +97,23 @@ public class IssueReturnController {
         return ResponseEntity.ok(issueReturnService.getAllFines());
     }
 
+    @GetMapping("/librarian/fines/calculate/{issueId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    @Operation(summary = "Calculate real-time overdue fine for an active issue")
+    public ResponseEntity<IssueReturnDtos.FineCalculationResponse> calculateFine(@PathVariable Long issueId) {
+        return ResponseEntity.ok(issueReturnService.calculateFineForIssue(issueId));
+    }
+
+    @PatchMapping("/librarian/fines/{id}/waive")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    @Operation(summary = "Waive an existing pending fine")
+    public ResponseEntity<IssueReturnDtos.FineResponse> waiveFine(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body) {
+        String reason = body != null ? body.get("reason") : null;
+        return ResponseEntity.ok(issueReturnService.waiveFine(id, reason));
+    }
+
     // ─── Student Operations ──────────────────────────────────────────
 
     @PostMapping("/student/requests")

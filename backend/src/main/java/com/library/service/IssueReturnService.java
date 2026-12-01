@@ -6,6 +6,7 @@ import com.library.entity.*;
 import com.library.exception.BadRequestException;
 import com.library.exception.ResourceNotFoundException;
 import com.library.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Set;
 
 @Service
+@Transactional(readOnly = true)
 public class IssueReturnService {
 
     private final BookIssueRepository issueRepository;
@@ -25,6 +27,7 @@ public class IssueReturnService {
     private final UserRepository userRepository;
     private final FineRepository fineRepository;
     private final LibraryProperties libraryProperties;
+    private LibrarySettingRepository settingRepository;
 
     public IssueReturnService(BookIssueRepository issueRepository, BookReturnRepository returnRepository,
                                BookRepository bookRepository, StudentRepository studentRepository,
@@ -37,6 +40,26 @@ public class IssueReturnService {
         this.userRepository = userRepository;
         this.fineRepository = fineRepository;
         this.libraryProperties = libraryProperties;
+    }
+
+    @Autowired(required = false)
+    public void setSettingRepository(LibrarySettingRepository settingRepository) {
+        this.settingRepository = settingRepository;
+    }
+
+    private BigDecimal getEffectiveFinePerDay() {
+        if (settingRepository != null) {
+            return settingRepository.findByKey("FINE_PER_DAY")
+                    .map(s -> {
+                        try {
+                            return new BigDecimal(s.getValue().trim());
+                        } catch (NumberFormatException ex) {
+                            return libraryProperties.getFinePerDay();
+                        }
+                    })
+                    .orElse(libraryProperties.getFinePerDay());
+        }
+        return libraryProperties.getFinePerDay();
     }
 
     // ─── Issue Book (Staff) ──────────────────────────────────────────
@@ -192,7 +215,8 @@ public class IssueReturnService {
             lateDays = ChronoUnit.DAYS.between(issue.getDueDate(), returnDate);
         }
 
-        BigDecimal lateFine = libraryProperties.getFinePerDay().multiply(BigDecimal.valueOf(lateDays));
+        BigDecimal finePerDay = getEffectiveFinePerDay();
+        BigDecimal lateFine = finePerDay.multiply(BigDecimal.valueOf(lateDays));
         BigDecimal damageFine = req.damageFine() != null ? req.damageFine() : BigDecimal.ZERO;
         BigDecimal totalFine = lateFine.add(damageFine);
 
@@ -222,7 +246,7 @@ public class IssueReturnService {
             fine.setBookIssue(issue);
             fine.setFineType(FineType.LATE_RETURN);
             fine.setAmount(lateFine);
-            fine.setDescription("Overdue late return fine (" + lateDays + " days @ ₹" + libraryProperties.getFinePerDay() + "/day)");
+            fine.setDescription("Overdue late return fine (" + lateDays + " days @ ₹" + finePerDay + "/day)");
             fineRepository.save(fine);
         }
 
@@ -264,6 +288,45 @@ public class IssueReturnService {
         return fineRepository.findByStudentIdWithDetails(studentId).stream().map(this::toFineResponse).toList();
     }
 
+    public IssueReturnDtos.FineCalculationResponse calculateFineForIssue(Long issueId) {
+        BookIssue issue = issueRepository.findById(issueId)
+                .orElseThrow(() -> new ResourceNotFoundException("Book issue record not found: " + issueId));
+
+        long lateDays = 0;
+        if (issue.getDueDate() != null && LocalDate.now().isAfter(issue.getDueDate())
+                && (issue.getStatus() == IssueStatus.ISSUED || issue.getStatus() == IssueStatus.OVERDUE)) {
+            lateDays = ChronoUnit.DAYS.between(issue.getDueDate(), LocalDate.now());
+        }
+
+        BigDecimal ratePerDay = getEffectiveFinePerDay();
+        BigDecimal calculatedFine = ratePerDay.multiply(BigDecimal.valueOf(lateDays));
+
+        return new IssueReturnDtos.FineCalculationResponse(
+                issue.getId(),
+                issue.getBook().getTitle(),
+                issue.getStudent().getStudentCode(),
+                issue.getStudent().getUser().getFullName(),
+                issue.getDueDate(),
+                lateDays,
+                ratePerDay,
+                calculatedFine
+        );
+    }
+
+    @Transactional
+    public IssueReturnDtos.FineResponse waiveFine(Long fineId, String reason) {
+        Fine fine = fineRepository.findById(fineId)
+                .orElseThrow(() -> new ResourceNotFoundException("Fine record not found: " + fineId));
+        if (fine.getStatus() != FineStatus.PENDING) {
+            throw new BadRequestException("Only PENDING fines can be waived.");
+        }
+        fine.setStatus(FineStatus.WAIVED);
+        if (reason != null && !reason.isBlank()) {
+            fine.setDescription((fine.getDescription() != null ? fine.getDescription() + " | " : "") + "Waived: " + reason.trim());
+        }
+        return toFineResponse(fineRepository.save(fine));
+    }
+
     // ─── Mappers ─────────────────────────────────────────────────────
 
     public IssueReturnDtos.BookIssueResponse toIssueResponse(BookIssue i) {
@@ -272,7 +335,7 @@ public class IssueReturnService {
         if (i.getDueDate() != null && (i.getStatus() == IssueStatus.ISSUED || i.getStatus() == IssueStatus.OVERDUE)) {
             if (LocalDate.now().isAfter(i.getDueDate())) {
                 overdueDays = ChronoUnit.DAYS.between(i.getDueDate(), LocalDate.now());
-                estimatedFine = libraryProperties.getFinePerDay().multiply(BigDecimal.valueOf(overdueDays));
+                estimatedFine = getEffectiveFinePerDay().multiply(BigDecimal.valueOf(overdueDays));
             }
         }
         return new IssueReturnDtos.BookIssueResponse(

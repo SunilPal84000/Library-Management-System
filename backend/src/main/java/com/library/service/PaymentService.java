@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 public class PaymentService {
 
     private final PaymentRepository paymentRepository;
@@ -43,10 +44,24 @@ public class PaymentService {
 
         // Check for duplicate reference
         if (req.transactionReference() != null && !req.transactionReference().isBlank()) {
-            boolean exists = paymentRepository.findAll().stream()
-                    .anyMatch(p -> req.transactionReference().equalsIgnoreCase(p.getTransactionReference()));
-            if (exists) {
+            if (paymentRepository.existsByTransactionReferenceIgnoreCase(req.transactionReference().trim())) {
                 throw new BadRequestException("A payment with transaction reference '" + req.transactionReference() + "' has already been processed.");
+            }
+        }
+
+        // Validate fine before creating payment if fineId provided
+        Fine targetFine = null;
+        if (req.fineId() != null) {
+            targetFine = fineRepository.findById(req.fineId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Fine not found with id: " + req.fineId()));
+            if (!targetFine.getStudent().getId().equals(student.getId())) {
+                throw new BadRequestException("Fine does not belong to the specified student.");
+            }
+            if (targetFine.getStatus() != FineStatus.PENDING) {
+                throw new BadRequestException("Fine #" + targetFine.getId() + " is already " + targetFine.getStatus() + ".");
+            }
+            if (req.amount().compareTo(targetFine.getRemainingAmount()) > 0) {
+                throw new BadRequestException("Payment amount ₹" + req.amount() + " exceeds remaining fine balance ₹" + targetFine.getRemainingAmount() + ".");
             }
         }
 
@@ -57,7 +72,7 @@ public class PaymentService {
         payment.setPaymentType(req.paymentType());
         payment.setPaymentMethod(req.paymentMethod());
         payment.setStatus(PaymentStatus.SUCCESS);
-        payment.setTransactionReference(req.transactionReference());
+        payment.setTransactionReference(req.transactionReference() != null ? req.transactionReference().trim() : null);
         payment.setRecordedBy(recordedBy);
         payment.setRemarks(req.remarks());
         payment.setPaymentDate(LocalDateTime.now());
@@ -68,18 +83,15 @@ public class PaymentService {
         receipt.setReceiptNumber("RCP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase());
         receipt.setPayment(payment);
         receipt.setIssuedDate(LocalDateTime.now());
-        receiptRepository.save(receipt);
+        receipt = receiptRepository.save(receipt);
 
         // Settle fine if applicable
-        if (req.fineId() != null) {
-            final Payment finalPayment = payment;
-            fineRepository.findById(req.fineId()).ifPresent(fine -> {
-                fine.setPaidAmount(fine.getPaidAmount().add(finalPayment.getAmount()));
-                if (fine.getPaidAmount().compareTo(fine.getAmount()) >= 0) {
-                    fine.setStatus(FineStatus.PAID);
-                }
-                fineRepository.save(fine);
-            });
+        if (targetFine != null) {
+            targetFine.setPaidAmount(targetFine.getPaidAmount().add(payment.getAmount()));
+            if (targetFine.getPaidAmount().compareTo(targetFine.getAmount()) >= 0) {
+                targetFine.setStatus(FineStatus.PAID);
+            }
+            fineRepository.save(targetFine);
         }
 
         return toPaymentResponse(payment, receipt.getId(), receipt.getReceiptNumber());
@@ -108,8 +120,17 @@ public class PaymentService {
     }
 
     public Receipt getReceiptEntity(Long id) {
-        return receiptRepository.findById(id)
+        return receiptRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Receipt not found with id: " + id));
+    }
+
+    public PaymentDtos.ReceiptResponse verifyReceiptByNumber(String receiptNumber) {
+        Receipt receipt = receiptRepository.findByReceiptNumberWithDetails(receiptNumber.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Receipt not found: " + receiptNumber));
+        if (receipt.getPayment().getStatus() != PaymentStatus.SUCCESS) {
+            throw new BadRequestException("Payment associated with receipt '" + receiptNumber + "' is not verified as PAID.");
+        }
+        return toReceiptResponse(receipt);
     }
 
     public PaymentDtos.PaymentResponse toPaymentResponse(Payment p, Long receiptId, String receiptNumber) {

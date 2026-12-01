@@ -18,6 +18,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class AuthService {
 
     private final UserRepository userRepository;
@@ -150,6 +151,37 @@ public class AuthService {
         resetTokenRepository.save(resetToken);
 
         return new AuthDtos.MessageResponse("Password has been reset successfully. You can now login with your new password.");
+    }
+
+    public AuthDtos.AuthResponse getCurrentUser(String email) {
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + email));
+
+        Set<String> roleNames = user.getRoles().stream()
+                .map(r -> r.getName().name())
+                .collect(Collectors.toSet());
+
+        Long profileId = null;
+        String code = null;
+        if (roleNames.contains(RoleName.ROLE_STUDENT.name())) {
+            var student = studentRepository.findByUserId(user.getId()).orElse(null);
+            if (student != null) {
+                profileId = student.getId();
+                code = student.getStudentCode();
+            }
+        } else if (roleNames.contains(RoleName.ROLE_LIBRARIAN.name())) {
+            var librarian = librarianRepository.findByUserId(user.getId()).orElse(null);
+            if (librarian != null) {
+                profileId = librarian.getId();
+                code = librarian.getEmployeeCode();
+            }
+        }
+
+        return new AuthDtos.AuthResponse(null, user.getEmail(), user.getFullName(), roleNames, user.getId(), profileId, code);
+    }
+
+    public AuthDtos.MessageResponse logout(String email) {
+        return new AuthDtos.MessageResponse("Logged out successfully for " + email + ". Discard JWT token on client.");
     }
 
     private String generateUniqueStudentCode() {

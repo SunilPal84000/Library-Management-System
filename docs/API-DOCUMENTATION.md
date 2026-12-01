@@ -1,169 +1,109 @@
 # 📖 Advanced Library Management System - REST API Documentation
 
-Base URL: `http://localhost:8080`  
-Interactive Swagger UI: `http://localhost:8080/swagger-ui.html`  
-OpenAPI JSON Schema: `http://localhost:8080/v3/api-docs`  
+**Base URL:** `http://localhost:8080`  
+**Swagger Interactive UI:** `http://localhost:8080/swagger-ui.html`  
+**OpenAPI 3 JSON Schema:** `http://localhost:8080/v3/api-docs`  
 
----
-
-## 🔐 1. Authentication & Security
-
-All protected endpoints require a Bearer JWT Token passed in the `Authorization` HTTP header:
+All protected endpoints require a Bearer JWT token:
 ```http
-Authorization: Bearer <your_jwt_access_token>
-```
-
-### 1.1 User Login
-- **Endpoint:** `POST /api/auth/login`
-- **Access:** Public
-- **Request Body:**
-```json
-{
-  "email": "admin@library.edu",
-  "password": "Admin@Library2026!"
-}
-```
-- **Response (200 OK):**
-```json
-{
-  "token": "eyJhbGciOiJIUzUxMiJ9...",
-  "email": "admin@library.edu",
-  "fullName": "Chief Administrator",
-  "roles": ["ROLE_ADMIN"],
-  "userId": 1,
-  "profileId": null,
-  "code": null
-}
-```
-
-### 1.2 Student Registration
-- **Endpoint:** `POST /api/auth/register-student`
-- **Access:** Public
-- **Request Body:**
-```json
-{
-  "firstName": "Rahul",
-  "lastName": "Sharma",
-  "email": "rahul.sharma@student.edu",
-  "password": "Student@2026!",
-  "phone": "+91 9876543210",
-  "department": "Computer Science",
-  "semester": "5th Semester",
-  "address": "Hostel Block B, Room 204"
-}
-```
-
-### 1.3 Forgot Password
-- **Endpoint:** `POST /api/auth/forgot-password`
-- **Request Body:** `{"email": "student@library.edu"}`
-
----
-
-## 📚 2. Book Management
-
-### 2.1 Public Catalog Search
-- **Endpoint:** `GET /api/public/books`
-- **Query Parameters:** `q` (keyword query), `categoryId` (optional filter)
-- **Access:** Public
-
-### 2.2 Add New Book
-- **Endpoint:** `POST /api/librarian/books`
-- **Access:** `ROLE_ADMIN`, `ROLE_LIBRARIAN`
-- **Request Body:**
-```json
-{
-  "isbn": "978-0134685991",
-  "title": "Effective Java",
-  "author": "Joshua Bloch",
-  "publisher": "Addison-Wesley",
-  "publicationYear": 2018,
-  "categoryId": 1,
-  "quantity": 5,
-  "shelfLocation": "CS-01-A",
-  "coverImageUrl": null,
-  "description": "Best practices for Java platform development."
-}
-```
-
-### 2.3 Update Book
-- **Endpoint:** `PUT /api/librarian/books/{id}`
-- **Access:** `ROLE_ADMIN`, `ROLE_LIBRARIAN`
-
-### 2.4 Delete Book
-- **Endpoint:** `DELETE /api/librarian/books/{id}`
-- **Access:** `ROLE_ADMIN`, `ROLE_LIBRARIAN`
-
----
-
-## 🔄 3. Book Circulation (Issue & Return)
-
-### 3.1 Issue Book to Student
-- **Endpoint:** `POST /api/librarian/issues`
-- **Access:** `ROLE_ADMIN`, `ROLE_LIBRARIAN`
-- **Request Body:**
-```json
-{
-  "bookId": 1,
-  "studentId": 1,
-  "dueDate": "2026-12-14",
-  "remarks": "Standard 14-day borrowing"
-}
-```
-
-### 3.2 Student Borrow Request
-- **Endpoint:** `POST /api/student/requests`
-- **Access:** `ROLE_STUDENT`
-- **Request Body:**
-```json
-{
-  "bookId": 1,
-  "remarks": "Required for semester research project"
-}
-```
-
-### 3.3 Return Book & Assess Fine
-- **Endpoint:** `POST /api/librarian/returns`
-- **Access:** `ROLE_ADMIN`, `ROLE_LIBRARIAN`
-- **Request Body:**
-```json
-{
-  "issueId": 10,
-  "conditionStatus": "GOOD",
-  "damageFine": 0.00,
-  "remarks": "Returned in pristine condition"
-}
+Authorization: Bearer <jwt_token>
 ```
 
 ---
 
-## 💳 4. Fees, Payments & Receipts
-
-### 4.1 Record Counter Payment (Cash / UPI)
-- **Endpoint:** `POST /api/librarian/payments`
-- **Access:** `ROLE_ADMIN`, `ROLE_LIBRARIAN`
-- **Request Body:**
-```json
-{
-  "studentId": 1,
-  "fineId": 5,
-  "paymentType": "FINE_PAYMENT",
-  "paymentMethod": "UPI",
-  "amount": 50.00,
-  "transactionReference": "UPI-IND-8839210",
-  "remarks": "Settled overdue fine"
-}
-```
-
-### 4.2 Download Official PDF Receipt
-- **Endpoint:** `GET /api/receipts/{id}/pdf`
-- **Access:** Authenticated (Student, Librarian, Admin)
-- **Response:** Binary `application/pdf` with Content-Disposition attachment.
+## 🔐 1. Authentication (`/api/auth`)
+- `POST /api/auth/login` — Authenticate with email/password (`200 OK` / `401 Unauthorized`)
+- `POST /api/auth/register` — Student self-registration (`201 Created` / `400 Bad Request`)
+- `GET /api/auth/me` — Get current authenticated user info & roles (`200 OK` / `401 Unauthorized`)
+- `POST /api/auth/logout` — Log sign-out activity (`200 OK`)
+- `POST /api/auth/forgot-password` — Generate password reset token (`200 OK`)
+- `POST /api/auth/reset-password` — Reset password using token (`200 OK` / `400 Bad Request`)
 
 ---
 
-## 📊 5. Dashboards & System Metrics
+## 👥 2. Users & Roles (`/api/admin` & `/api/student/profile`)
+- `GET /api/admin/users` — List all users and assigned roles (`ROLE_ADMIN`)
+- `GET /api/admin/roles` — List system security roles (`ROLE_ADMIN`)
+- `PUT /api/admin/users/{userId}/roles` — Update user roles (`ROLE_ADMIN`)
+- `PATCH /api/admin/users/{userId}/status?active=true|false` — Enable/disable user (`ROLE_ADMIN`)
+- `GET /api/admin/librarians` — List all librarians (`ROLE_ADMIN`)
+- `POST /api/admin/librarians` — Create librarian staff account (`ROLE_ADMIN`, `201 Created`)
 
-- `GET /api/admin/dashboard` - Global metrics, revenue by type, inventory breakdowns.
-- `GET /api/librarian/dashboard` - Daily circulation desk statistics & today's collection.
-- `GET /api/student/dashboard` - Active loans, due countdowns, pending fines & receipts.
-- `GET /api/admin/logs` - System audit activity logs.
+---
+
+## 📚 3. Books & Categories
+- `GET /api/public/books?q=&categoryId=&availableOnly=false` — Search public catalog (`200 OK`)
+- `GET /api/public/books/{id}` — Book detail (`200 OK` / `404 Not Found`)
+- `GET /api/public/categories` — List all categories (`200 OK`)
+- `POST /api/librarian/books` — Add book (`201 Created`)
+- `PUT /api/librarian/books/{id}` — Update book (`200 OK`)
+- `DELETE /api/librarian/books/{id}` — Delete book if no copies issued (`204 No Content`)
+- `POST /api/librarian/categories` — Create category (`201 Created`)
+- `PUT /api/librarian/categories/{id}` — Update category (`200 OK`)
+- `DELETE /api/librarian/categories/{id}` — Delete empty category (`204 No Content`)
+
+---
+
+## 🎓 4. Students
+- `GET /api/librarian/students?q=` — Search/list students (`ROLE_ADMIN`, `ROLE_LIBRARIAN`)
+- `GET /api/librarian/students/{id}` — Student details (`200 OK` / `404 Not Found`)
+- `POST /api/librarian/students` — Staff enrollment (`201 Created`)
+- `PUT /api/librarian/students/{id}` — Update membership & profile (`200 OK`)
+- `DELETE /api/librarian/students/{id}` — Deactivate student if zero active loans (`204 No Content`)
+- `GET /api/student/profile` — Own profile (`ROLE_STUDENT`)
+- `PUT /api/student/profile` — Update own profile (`ROLE_STUDENT`)
+
+---
+
+## 🔄 5. Book Issue & Return
+- `GET /api/librarian/issues?status=` — List circulation records (`200 OK`)
+- `POST /api/librarian/issues` — Issue book to student transactionally (`201 Created`)
+- `POST /api/librarian/issues/{id}/approve` — Approve borrow request (`200 OK`)
+- `POST /api/librarian/issues/{id}/reject` — Reject borrow request (`200 OK`)
+- `POST /api/librarian/returns` — Process return, restore stock & assess fines (`200 OK`)
+- `GET /api/librarian/returns` — List historical returns (`200 OK`)
+- `POST /api/student/requests` — Submit borrow request (`ROLE_STUDENT`, `201 Created`)
+- `GET /api/student/my-books` — Student active/past books (`ROLE_STUDENT`)
+
+---
+
+## ⚖️ 6. Fine Calculation & Settlement
+- `GET /api/librarian/fines` — List all assessed fines (`200 OK`)
+- `GET /api/librarian/fines/calculate/{issueId}` — Real-time overdue fine preview (`200 OK`)
+- `PATCH /api/librarian/fines/{id}/waive` — Waive pending fine (`200 OK`)
+- `GET /api/student/my-fines` — Student pending & cleared fines (`ROLE_STUDENT`)
+
+---
+
+## 💳 7. Fees & Payments
+- `POST /api/librarian/payments` — Record Cash/UPI/Manual payment with duplicate prevention & auto-receipt (`201 Created`)
+- `GET /api/librarian/payments` — List all payments (`200 OK`)
+- `GET /api/student/my-payments` — Student payment history (`ROLE_STUDENT`)
+
+---
+
+## 🧾 8. Receipts
+- `GET /api/librarian/receipts` — List all receipts (`ROLE_ADMIN`, `ROLE_LIBRARIAN`)
+- `GET /api/student/my-receipts` — Student receipts (`ROLE_STUDENT`)
+- `GET /api/receipts/verify/{receiptNumber}` — Verify paid status & receipt authenticity (`200 OK` / `404 Not Found`)
+- `GET /api/receipts/{id}/pdf` — Download official OpenPDF receipt (`application/pdf`)
+
+---
+
+## 📊 9. Reports & Exports (`/api/reports`)
+*(Requires `ROLE_ADMIN` or `ROLE_LIBRARIAN`)*
+- `GET /api/reports/daily-collection?date=YYYY-MM-DD` — Daily fee & fine collection report
+- `GET /api/reports/monthly-collection?year=2026&month=12` — Monthly revenue & daily breakdown
+- `GET /api/reports/book-issues?from=&to=` — Book circulation issue report
+- `GET /api/reports/book-returns?from=&to=` — Book returns & fines report
+- `GET /api/reports/overdue` — Overdue loans & estimated dues report
+- `GET /api/reports/students` — Student borrowing & financial activity report
+- `GET /api/reports/export/{type}/csv` — Download CSV (`books`, `issues`, `returns`, `overdue`, `payments`, `students`)
+- `GET /api/reports/export/{type}/pdf` — Download PDF (`daily-collection`, `overdue`, `issues`, `payments`)
+
+---
+
+## ⚙️ Dashboards, Audit & Settings
+- `GET /api/admin/dashboard` / `GET /api/librarian/dashboard` / `GET /api/student/dashboard`
+- `GET /api/admin/activity-logs`
+- `GET /api/admin/settings` / `PUT /api/admin/settings/{key}`

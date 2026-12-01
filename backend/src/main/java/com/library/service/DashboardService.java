@@ -7,6 +7,7 @@ import com.library.entity.IssueStatus;
 import com.library.entity.RoleName;
 import com.library.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+@Transactional(readOnly = true)
 public class DashboardService {
 
     private final BookRepository bookRepository;
@@ -78,7 +80,9 @@ public class DashboardService {
         long overdueBooks = issueRepository.countOverdueBooks(LocalDate.now());
         long pendingRequests = issueRepository.countByStatus(IssueStatus.REQUESTED);
         long totalStudents = studentRepository.count();
-        BigDecimal todayCollections = paymentRepository.sumSuccessfulPayments();
+        var startOfDay = LocalDate.now().atStartOfDay();
+        var endOfDay = LocalDate.now().plusDays(1).atStartOfDay();
+        BigDecimal todayCollections = paymentRepository.sumSuccessfulPaymentsBetween(startOfDay, endOfDay);
 
         List<IssueReturnDtos.BookIssueResponse> recentIssues = issueReturnService.getAllIssues(null).stream().limit(10).toList();
 

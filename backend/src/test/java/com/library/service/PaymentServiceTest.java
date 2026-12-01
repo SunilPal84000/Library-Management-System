@@ -74,11 +74,8 @@ class PaymentServiceTest {
                 "UPI-TXN-123456", "Fine payment", 50L
         );
 
-        Payment existingPayment = new Payment();
-        existingPayment.setTransactionReference("UPI-TXN-123456");
-
         when(studentRepository.findById(1L)).thenReturn(Optional.of(student));
-        when(paymentRepository.findAll()).thenReturn(List.of(existingPayment));
+        when(paymentRepository.existsByTransactionReferenceIgnoreCase("UPI-TXN-123456")).thenReturn(true);
 
         assertThrows(BadRequestException.class, () -> paymentService.recordPayment(request, 2L));
         verify(paymentRepository, never()).save(any(Payment.class));
@@ -93,7 +90,7 @@ class PaymentServiceTest {
         );
 
         when(studentRepository.findById(1L)).thenReturn(Optional.of(student));
-        when(paymentRepository.findAll()).thenReturn(Collections.emptyList());
+        when(paymentRepository.existsByTransactionReferenceIgnoreCase("CASH-REF-001")).thenReturn(false);
         when(fineRepository.findById(50L)).thenReturn(Optional.of(fine));
         when(paymentRepository.save(any(Payment.class))).thenAnswer(invocation -> {
             Payment p = invocation.getArgument(0);
