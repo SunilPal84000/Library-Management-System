@@ -97,4 +97,14 @@ class BookServiceTest {
 
         assertThrows(ResourceNotFoundException.class, () -> bookService.getBookById(999L));
     }
+
+    @Test
+    @DisplayName("Should prevent deleting book when historical circulation records exist")
+    void testDeleteBook_WithIssueHistory_ThrowsException() {
+        when(bookRepository.findById(10L)).thenReturn(Optional.of(testBook));
+        when(bookIssueRepository.existsByBookId(10L)).thenReturn(true);
+
+        assertThrows(BadRequestException.class, () -> bookService.deleteBook(10L));
+        verify(bookRepository, never()).delete(any(Book.class));
+    }
 }

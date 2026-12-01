@@ -62,11 +62,54 @@ public class IssueReturnService {
         return libraryProperties.getFinePerDay();
     }
 
+    private int getEffectiveIntSetting(String key, int fallback) {
+        if (settingRepository != null) {
+            return settingRepository.findByKey(key)
+                    .map(s -> {
+                        try {
+                            int parsed = Integer.parseInt(s.getValue().trim());
+                            return parsed > 0 ? parsed : fallback;
+                        } catch (NumberFormatException ex) {
+                            return fallback;
+                        }
+                    })
+                    .orElse(fallback);
+        }
+        return fallback;
+    }
+
+    private int getEffectiveDefaultIssueDays() {
+        return getEffectiveIntSetting("DEFAULT_ISSUE_DAYS", libraryProperties.getDefaultIssueDays());
+    }
+
+    private int getEffectiveMaxBooksPerStudent() {
+        return getEffectiveIntSetting("MAX_BOOKS_STUDENT", libraryProperties.getMaxBooksPerStudent());
+    }
+
+    private void validateStudentBorrowEligibility(Student student) {
+        if (!student.getUser().isActive()) {
+            throw new BadRequestException("Student account is inactive/deactivated.");
+        }
+        if (student.getMembershipStatus() != MembershipStatus.ACTIVE) {
+            throw new BadRequestException("Student does not have an active membership status (" + student.getMembershipStatus() + ").");
+        }
+        int maxBooks = getEffectiveMaxBooksPerStudent();
+        long activeIssues = issueRepository.countByStudentIdAndStatusIn(
+                student.getId(), Set.of(IssueStatus.ISSUED, IssueStatus.OVERDUE));
+        if (activeIssues >= maxBooks) {
+            throw new BadRequestException("Student has reached maximum allowed active issued books limit (" + maxBooks + ").");
+        }
+    }
+
     // ─── Issue Book (Staff) ──────────────────────────────────────────
 
     @Transactional
     public IssueReturnDtos.BookIssueResponse issueBook(IssueReturnDtos.IssueBookRequest req, Long staffUserId) {
-        Book book = bookRepository.findById(req.bookId())
+        if (req.dueDate() != null && req.dueDate().isBefore(LocalDate.now())) {
+            throw new BadRequestException("Due date cannot be earlier than today's issue date.");
+        }
+
+        Book book = bookRepository.findByIdForUpdate(req.bookId())
                 .orElseThrow(() -> new ResourceNotFoundException("Book not found with id: " + req.bookId()));
 
         if (book.getAvailableQuantity() < 1) {
@@ -76,18 +119,7 @@ public class IssueReturnService {
         Student student = studentRepository.findById(req.studentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + req.studentId()));
 
-        if (!student.getUser().isActive()) {
-            throw new BadRequestException("Student account is inactive/deactivated.");
-        }
-
-        if (student.getMembershipStatus() != MembershipStatus.ACTIVE) {
-            throw new BadRequestException("Student does not have an active membership status (" + student.getMembershipStatus() + ").");
-        }
-
-        long activeIssues = issueRepository.countByStudentIdAndStatusIn(student.getId(), Set.of(IssueStatus.ISSUED, IssueStatus.OVERDUE));
-        if (activeIssues >= libraryProperties.getMaxBooksPerStudent()) {
-            throw new BadRequestException("Student has reached maximum allowed active issued books limit (" + libraryProperties.getMaxBooksPerStudent() + ").");
-        }
+        validateStudentBorrowEligibility(student);
 
         boolean alreadyHolding = issueRepository.existsByStudentIdAndBookIdAndStatusIn(
                 student.getId(), book.getId(), Set.of(IssueStatus.ISSUED, IssueStatus.REQUESTED, IssueStatus.OVERDUE));
@@ -99,7 +131,7 @@ public class IssueReturnService {
                 .orElseThrow(() -> new ResourceNotFoundException("Staff user not found: " + staffUserId));
 
         LocalDate dueDate = req.dueDate() != null ? req.dueDate()
-                : LocalDate.now().plusDays(libraryProperties.getDefaultIssueDays());
+                : LocalDate.now().plusDays(getEffectiveDefaultIssueDays());
 
         BookIssue issue = new BookIssue();
         issue.setBook(book);
@@ -123,9 +155,7 @@ public class IssueReturnService {
         Student student = studentRepository.findByUserId(studentUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student profile not found for user: " + studentUserId));
 
-        if (student.getMembershipStatus() != MembershipStatus.ACTIVE) {
-            throw new BadRequestException("Your membership status is not active. Please clear any dues or renew membership.");
-        }
+        validateStudentBorrowEligibility(student);
 
         Book book = bookRepository.findById(req.bookId())
                 .orElseThrow(() -> new ResourceNotFoundException("Book not found with id: " + req.bookId()));
@@ -151,14 +181,17 @@ public class IssueReturnService {
 
     @Transactional
     public IssueReturnDtos.BookIssueResponse approveRequest(Long issueId, Long staffUserId) {
-        BookIssue issue = issueRepository.findById(issueId)
+        BookIssue issue = issueRepository.findByIdForUpdate(issueId)
                 .orElseThrow(() -> new ResourceNotFoundException("Issue request not found: " + issueId));
 
         if (issue.getStatus() != IssueStatus.REQUESTED) {
             throw new BadRequestException("Issue is not in REQUESTED status.");
         }
 
-        Book book = issue.getBook();
+        validateStudentBorrowEligibility(issue.getStudent());
+
+        Book book = bookRepository.findByIdForUpdate(issue.getBook().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Book not found with id: " + issue.getBook().getId()));
         if (book.getAvailableQuantity() < 1) {
             throw new BadRequestException("No available copies of '" + book.getTitle() + "' to approve.");
         }
@@ -169,7 +202,7 @@ public class IssueReturnService {
         issue.setStatus(IssueStatus.ISSUED);
         issue.setIssuedBy(staff);
         issue.setIssueDate(LocalDate.now());
-        issue.setDueDate(LocalDate.now().plusDays(libraryProperties.getDefaultIssueDays()));
+        issue.setDueDate(LocalDate.now().plusDays(getEffectiveDefaultIssueDays()));
 
         book.setAvailableQuantity(book.getAvailableQuantity() - 1);
         bookRepository.save(book);
@@ -179,7 +212,7 @@ public class IssueReturnService {
 
     @Transactional
     public IssueReturnDtos.BookIssueResponse rejectRequest(Long issueId, String reason) {
-        BookIssue issue = issueRepository.findById(issueId)
+        BookIssue issue = issueRepository.findByIdForUpdate(issueId)
                 .orElseThrow(() -> new ResourceNotFoundException("Issue request not found: " + issueId));
 
         if (issue.getStatus() != IssueStatus.REQUESTED) {
@@ -195,7 +228,7 @@ public class IssueReturnService {
 
     @Transactional
     public IssueReturnDtos.BookReturnResponse returnBook(IssueReturnDtos.ReturnBookRequest req, Long staffUserId) {
-        BookIssue issue = issueRepository.findById(req.issueId())
+        BookIssue issue = issueRepository.findByIdForUpdate(req.issueId())
                 .orElseThrow(() -> new ResourceNotFoundException("Book issue record not found: " + req.issueId()));
 
         if (issue.getStatus() != IssueStatus.ISSUED && issue.getStatus() != IssueStatus.OVERDUE) {
@@ -233,8 +266,12 @@ public class IssueReturnService {
         issueRepository.save(issue);
 
         // Increase available quantity only if book is not LOST
-        Book book = issue.getBook();
+        Book book = bookRepository.findByIdForUpdate(issue.getBook().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Book not found with id: " + issue.getBook().getId()));
         if (req.conditionStatus() != BookCondition.LOST) {
+            if (book.getAvailableQuantity() >= book.getQuantity()) {
+                throw new BadRequestException("Book inventory inconsistency: available quantity already matches total quantity.");
+            }
             book.setAvailableQuantity(book.getAvailableQuantity() + 1);
             bookRepository.save(book);
         }
@@ -266,6 +303,9 @@ public class IssueReturnService {
     // ─── Queries ─────────────────────────────────────────────────────
 
     public List<IssueReturnDtos.BookIssueResponse> getAllIssues(IssueStatus status) {
+        if (status == IssueStatus.OVERDUE) {
+            return issueRepository.findOverdueWithDetails(LocalDate.now()).stream().map(this::toIssueResponse).toList();
+        }
         if (status != null) {
             return issueRepository.findByStatusWithDetails(status).stream().map(this::toIssueResponse).toList();
         }

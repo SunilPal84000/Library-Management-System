@@ -5,6 +5,7 @@ import com.library.entity.Book;
 import com.library.entity.Category;
 import com.library.exception.BadRequestException;
 import com.library.exception.ResourceNotFoundException;
+import com.library.repository.BookIssueRepository;
 import com.library.repository.BookRepository;
 import com.library.repository.CategoryRepository;
 import org.springframework.stereotype.Service;
@@ -18,10 +19,13 @@ public class BookService {
 
     private final BookRepository bookRepository;
     private final CategoryRepository categoryRepository;
+    private final BookIssueRepository bookIssueRepository;
 
-    public BookService(BookRepository bookRepository, CategoryRepository categoryRepository) {
+    public BookService(BookRepository bookRepository, CategoryRepository categoryRepository,
+                       BookIssueRepository bookIssueRepository) {
         this.bookRepository = bookRepository;
         this.categoryRepository = categoryRepository;
+        this.bookIssueRepository = bookIssueRepository;
     }
 
     // ─── Categories ──────────────────────────────────────────────────
@@ -150,6 +154,9 @@ public class BookService {
         int issuedCopies = book.getQuantity() - book.getAvailableQuantity();
         if (issuedCopies > 0) {
             throw new BadRequestException("Cannot delete book because " + issuedCopies + " copies are currently issued.");
+        }
+        if (bookIssueRepository.existsByBookId(id)) {
+            throw new BadRequestException("Cannot delete book because it has historical circulation records.");
         }
         bookRepository.delete(book);
     }

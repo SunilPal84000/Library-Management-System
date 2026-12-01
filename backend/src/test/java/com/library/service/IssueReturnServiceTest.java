@@ -106,7 +106,7 @@ class IssueReturnServiceTest {
                 10L, 1L, LocalDate.now().plusDays(14), "First semester issue"
         );
 
-        when(bookRepository.findById(10L)).thenReturn(Optional.of(book));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
         when(studentRepository.findById(1L)).thenReturn(Optional.of(student));
         when(userRepository.findById(2L)).thenReturn(Optional.of(staffUser));
         when(issueRepository.countByStudentIdAndStatusIn(eq(1L), any())).thenReturn(1L);
@@ -130,7 +130,18 @@ class IssueReturnServiceTest {
                 10L, 1L, LocalDate.now().plusDays(14), "No copies"
         );
 
-        when(bookRepository.findById(10L)).thenReturn(Optional.of(book));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
+
+        assertThrows(BadRequestException.class, () -> issueReturnService.issueBook(request, 2L));
+        verify(issueRepository, never()).save(any(BookIssue.class));
+    }
+
+    @Test
+    @DisplayName("Should throw BadRequestException when due date is before today")
+    void testIssueBook_PastDueDate_ThrowsException() {
+        IssueReturnDtos.IssueBookRequest request = new IssueReturnDtos.IssueBookRequest(
+                10L, 1L, LocalDate.now().minusDays(1), "Backdated due date"
+        );
 
         assertThrows(BadRequestException.class, () -> issueReturnService.issueBook(request, 2L));
         verify(issueRepository, never()).save(any(BookIssue.class));
@@ -143,7 +154,8 @@ class IssueReturnServiceTest {
                 100L, BookCondition.GOOD, BigDecimal.ZERO, "Returned late"
         );
 
-        when(issueRepository.findById(100L)).thenReturn(Optional.of(activeIssue));
+        when(issueRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(activeIssue));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
         when(returnRepository.findByBookIssueId(100L)).thenReturn(Optional.empty());
         when(userRepository.findById(2L)).thenReturn(Optional.of(staffUser));
         when(returnRepository.save(any(BookReturn.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -157,5 +169,41 @@ class IssueReturnServiceTest {
         assertEquals(new BigDecimal("60.00"), response.fineAmount()); // 6 * 10 = 60.00
         verify(fineRepository, times(1)).save(any(Fine.class));
         verify(bookRepository, times(1)).save(book);
+    }
+
+    @Test
+    @DisplayName("Should prevent duplicate return on already returned issue")
+    void testReturnBook_DuplicateReturn_ThrowsException() {
+        activeIssue.setStatus(IssueStatus.RETURNED);
+        IssueReturnDtos.ReturnBookRequest request = new IssueReturnDtos.ReturnBookRequest(
+                100L, BookCondition.GOOD, BigDecimal.ZERO, "Second return attempt"
+        );
+
+        when(issueRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(activeIssue));
+
+        assertThrows(BadRequestException.class, () -> issueReturnService.returnBook(request, 2L));
+        verify(returnRepository, never()).save(any(BookReturn.class));
+    }
+
+    @Test
+    @DisplayName("Should not restore available copies when returned book is marked LOST")
+    void testReturnBook_LostBook_DoesNotRestoreQuantity() {
+        IssueReturnDtos.ReturnBookRequest request = new IssueReturnDtos.ReturnBookRequest(
+                100L, BookCondition.LOST, new BigDecimal("500.00"), "Student lost book"
+        );
+
+        when(issueRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(activeIssue));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
+        when(returnRepository.findByBookIssueId(100L)).thenReturn(Optional.empty());
+        when(userRepository.findById(2L)).thenReturn(Optional.of(staffUser));
+        when(returnRepository.save(any(BookReturn.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        IssueReturnDtos.BookReturnResponse response = issueReturnService.returnBook(request, 2L);
+
+        assertEquals(IssueStatus.RETURNED, activeIssue.getStatus());
+        assertEquals(2, book.getAvailableQuantity()); // Remains 2 since copy was LOST
+        assertEquals(new BigDecimal("560.00"), response.fineAmount()); // 60 late + 500 lost
+        verify(bookRepository, never()).save(book);
+        verify(fineRepository, times(2)).save(any(Fine.class));
     }
 }

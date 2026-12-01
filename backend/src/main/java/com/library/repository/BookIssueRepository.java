@@ -2,15 +2,24 @@ package com.library.repository;
 
 import com.library.entity.BookIssue;
 import com.library.entity.IssueStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface BookIssueRepository extends JpaRepository<BookIssue, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bi FROM BookIssue bi WHERE bi.id = :id")
+    Optional<BookIssue> findByIdForUpdate(@Param("id") Long id);
+
+    boolean existsByBookId(Long bookId);
 
     @Query("SELECT bi FROM BookIssue bi JOIN FETCH bi.book b JOIN FETCH b.category JOIN FETCH bi.student s JOIN FETCH s.user ORDER BY bi.createdAt DESC")
     List<BookIssue> findAllWithDetails();
