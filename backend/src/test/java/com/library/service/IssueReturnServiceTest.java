@@ -246,4 +246,82 @@ class IssueReturnServiceTest {
         assertThrows(BadRequestException.class, () -> issueReturnService.reissueBookForStudent(100L, 10L));
         verify(issueRepository, never()).save(any(BookIssue.class));
     }
+
+    @Test
+    @DisplayName("Should automatically mark expired issue as OVERDUE and create pending fine")
+    void testSyncOverdueFines_CreatesAutomaticFine() {
+        activeIssue.setDueDate(LocalDate.now().minusDays(4));
+        activeIssue.setStatus(IssueStatus.ISSUED);
+
+        when(issueRepository.findExpiredActiveIssues(any(LocalDate.class))).thenReturn(java.util.List.of(activeIssue));
+        when(fineRepository.findFirstByBookIssueIdAndFineTypeOrderByIdAsc(100L, FineType.LATE_RETURN))
+                .thenReturn(Optional.empty());
+        when(fineRepository.save(any(Fine.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        int updated = issueReturnService.syncOverdueFines();
+
+        assertEquals(1, updated);
+        assertEquals(IssueStatus.OVERDUE, activeIssue.getStatus());
+        verify(issueRepository, times(1)).save(activeIssue);
+        verify(fineRepository, times(1)).save(argThat(f ->
+                f.getAmount().compareTo(new BigDecimal("40.00")) == 0
+                        && f.getStatus() == FineStatus.PENDING
+                        && f.getFineType() == FineType.LATE_RETURN));
+    }
+
+    @Test
+    @DisplayName("Should update existing pending fine without creating duplicate when overdue days increase")
+    void testSyncOverdueFines_UpdatesExistingPendingFineWithoutDuplicate() {
+        activeIssue.setDueDate(LocalDate.now().minusDays(5));
+        activeIssue.setStatus(IssueStatus.OVERDUE);
+
+        Fine existing = new Fine();
+        existing.setId(77L);
+        existing.setStudent(student);
+        existing.setBookIssue(activeIssue);
+        existing.setFineType(FineType.LATE_RETURN);
+        existing.setAmount(new BigDecimal("20.00"));
+        existing.setPaidAmount(BigDecimal.ZERO);
+        existing.setStatus(FineStatus.PENDING);
+
+        when(issueRepository.findExpiredActiveIssues(any(LocalDate.class))).thenReturn(java.util.List.of(activeIssue));
+        when(fineRepository.findFirstByBookIssueIdAndFineTypeOrderByIdAsc(100L, FineType.LATE_RETURN))
+                .thenReturn(Optional.of(existing));
+
+        int updated = issueReturnService.syncOverdueFines();
+
+        assertEquals(1, updated);
+        assertEquals(new BigDecimal("50.00"), existing.getAmount());
+        verify(fineRepository, times(1)).save(existing);
+    }
+
+    @Test
+    @DisplayName("Should reuse auto-applied pending fine on return instead of creating duplicate fine")
+    void testReturnBook_DoesNotDuplicateAutoFine() {
+        activeIssue.setStatus(IssueStatus.OVERDUE); // already due 6 days ago in setUp() -> ₹60
+        Fine existing = new Fine();
+        existing.setId(88L);
+        existing.setStudent(student);
+        existing.setBookIssue(activeIssue);
+        existing.setFineType(FineType.LATE_RETURN);
+        existing.setAmount(new BigDecimal("60.00"));
+        existing.setPaidAmount(BigDecimal.ZERO);
+        existing.setStatus(FineStatus.PENDING);
+
+        when(issueRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(activeIssue));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
+        when(returnRepository.findByBookIssueId(100L)).thenReturn(Optional.empty());
+        when(userRepository.findById(2L)).thenReturn(Optional.of(staffUser));
+        when(fineRepository.findFirstByBookIssueIdAndFineTypeOrderByIdAsc(100L, FineType.LATE_RETURN))
+                .thenReturn(Optional.of(existing));
+        when(returnRepository.save(any(BookReturn.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        IssueReturnDtos.ReturnBookRequest req = new IssueReturnDtos.ReturnBookRequest(
+                100L, BookCondition.GOOD, BigDecimal.ZERO, "Returned after auto fine"
+        );
+        IssueReturnDtos.BookReturnResponse response = issueReturnService.returnBook(req, 2L);
+
+        assertEquals(new BigDecimal("60.00"), response.fineAmount());
+        verify(fineRepository, never()).save(any(Fine.class));
+    }
 }

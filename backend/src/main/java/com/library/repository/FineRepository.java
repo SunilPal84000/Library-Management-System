@@ -18,6 +18,8 @@ public interface FineRepository extends JpaRepository<Fine, Long> {
     @Query("SELECT f FROM Fine f WHERE f.id = :id")
     Optional<Fine> findByIdForUpdate(@Param("id") Long id);
 
+    Optional<Fine> findFirstByBookIssueIdAndFineTypeOrderByIdAsc(Long bookIssueId, com.library.entity.FineType fineType);
+
     @Query("SELECT f FROM Fine f JOIN FETCH f.student s JOIN FETCH s.user LEFT JOIN FETCH f.bookIssue bi LEFT JOIN FETCH bi.book WHERE s.id = :studentId ORDER BY f.createdAt DESC")
     List<Fine> findByStudentIdWithDetails(@Param("studentId") Long studentId);
 

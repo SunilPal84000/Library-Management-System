@@ -27,7 +27,7 @@
         <li><a href="#" onclick="showTab('attendance')"><i class="bi bi-calendar-check"></i> Library Attendance</a></li>
         <li><a href="#" onclick="showTab('daily-report')"><i class="bi bi-journal-check"></i> Daily Study Report</a></li>
         <li><a href="#" onclick="showTab('monthly-report')"><i class="bi bi-calendar3"></i> Monthly Report</a></li>
-        <li><a href="#" onclick="showTab('fines')"><i class="bi bi-receipt"></i> Fines &amp; Payments</a></li>
+        <li><a href="#" onclick="showTab('fines')" class="d-flex align-items-center"><i class="bi bi-receipt"></i> <span>Fines &amp; Payments</span> <span id="nav-fine-badge" class="badge bg-danger ms-auto d-none">!</span></a></li>
         <li><a href="#" onclick="showTab('receipts')"><i class="bi bi-file-earmark-pdf"></i> Receipts &amp; Print</a></li>
         <li><a href="#" onclick="showTab('profile')"><i class="bi bi-person"></i> My Profile</a></li>
         <li class="sidebar-section-label">Quick Links</li>
@@ -58,29 +58,42 @@
 
         <!-- TAB: DASHBOARD -->
         <div id="tab-dashboard" class="tab-pane active">
-          <div class="row g-3 mb-4">
-            <div class="col-md-3">
+          <div id="stuFineAlertBanner" class="alert alert-danger d-none align-items-center justify-content-between flex-wrap gap-2 mb-4">
+            <div>
+              <i class="bi bi-exclamation-octagon-fill me-2"></i>
+              <strong>Overdue Fine Alert:</strong> You have <strong id="stuAlertFineAmount">₹ 0.00</strong> in pending overdue / library fines.
+            </div>
+            <button class="btn btn-sm btn-danger" onclick="showTab('fines')"><i class="bi bi-qr-code-scan me-1"></i> View &amp; Pay Fine</button>
+          </div>
+          <div class="row row-cols-2 row-cols-lg-5 g-3 mb-4">
+            <div class="col">
               <div class="stat-card">
                 <div class="stat-icon primary"><i class="bi bi-journal-bookmark"></i></div>
                 <div><div class="text-muted small">Books in Possession</div><div class="stat-number" id="stu-active">-</div></div>
               </div>
             </div>
-            <div class="col-md-3">
+            <div class="col">
               <div class="stat-card">
                 <div class="stat-icon danger"><i class="bi bi-alarm"></i></div>
                 <div><div class="text-muted small">Overdue Books</div><div class="stat-number" id="stu-overdue">-</div></div>
               </div>
             </div>
-            <div class="col-md-3">
+            <div class="col">
+              <div class="stat-card" style="cursor:pointer;" onclick="showTab('fines')" title="View & Pay Fines">
+                <div class="stat-icon danger"><i class="bi bi-cash-coin"></i></div>
+                <div><div class="text-muted small">Pending Fines</div><div class="stat-number text-danger fs-5" id="stu-pending-fines">₹ 0.00</div></div>
+              </div>
+            </div>
+            <div class="col">
               <div class="stat-card">
                 <div class="stat-icon warning"><i class="bi bi-hourglass"></i></div>
                 <div><div class="text-muted small">Pending Requests</div><div class="stat-number" id="stu-requests">-</div></div>
               </div>
             </div>
-            <div class="col-md-3">
+            <div class="col">
               <div class="stat-card">
                 <div class="stat-icon success"><i class="bi bi-patch-check"></i></div>
-                <div><div class="text-muted small">Membership Status</div><div class="fw-bold fs-5 text-success" id="stu-membership">ACTIVE</div></div>
+                <div><div class="text-muted small">Membership</div><div class="fw-bold fs-6 text-success" id="stu-membership">ACTIVE</div></div>
               </div>
             </div>
           </div>
@@ -446,8 +459,24 @@
         const stats = await API.get('/student/dashboard');
         document.getElementById('stu-active').textContent = stats.activeIssuesCount;
         document.getElementById('stu-overdue').textContent = stats.overdueBooksCount;
+        const fineAmt = Number(stats.pendingFines || 0);
+        document.getElementById('stu-pending-fines').textContent = `₹ ${fineAmt.toFixed(2)}`;
         document.getElementById('stu-requests').textContent = stats.pendingRequestsCount;
         document.getElementById('stu-membership').textContent = stats.membershipStatus;
+
+        const alertBanner = document.getElementById('stuFineAlertBanner');
+        const navBadge = document.getElementById('nav-fine-badge');
+        if (fineAmt > 0) {
+          document.getElementById('stuAlertFineAmount').textContent = `₹ ${fineAmt.toFixed(2)}`;
+          alertBanner.classList.remove('d-none');
+          alertBanner.classList.add('d-flex');
+          navBadge.textContent = `₹${fineAmt.toFixed(0)}`;
+          navBadge.classList.remove('d-none');
+        } else {
+          alertBanner.classList.add('d-none');
+          alertBanner.classList.remove('d-flex');
+          navBadge.classList.add('d-none');
+        }
 
         const tbody = document.getElementById('stu-loans-body');
         const activeLoans = (stats.myBooks || []).filter(b => b.status === 'ISSUED' || b.status === 'OVERDUE');
@@ -456,6 +485,11 @@
         } else {
           tbody.innerHTML = activeLoans.map(l => {
             const canReissue = l.status === 'ISSUED' && l.overdueDays === 0 && (l.reissueCount || 0) < 2;
+            const actionBtn = canReissue
+              ? `<button class="btn btn-sm btn-outline-primary" onclick="reissueStudentBook(${l.id})"><i class="bi bi-arrow-clockwise"></i> Reissue</button>`
+              : (l.estimatedFine > 0
+                ? `<button class="btn btn-sm btn-danger" onclick="showTab('fines')"><i class="bi bi-cash-coin"></i> Pay Fine</button>`
+                : '-');
             return `
             <tr>
               <td><strong>${l.bookTitle}</strong><br><small class="text-muted"><code>${l.bookIsbn}</code></small></td>
@@ -464,11 +498,7 @@
               <td>${l.dueDate ? new Date(l.dueDate).toLocaleDateString() : '-'}</td>
               <td><span class="badge ${l.overdueDays > 0 ? 'bg-danger' : 'bg-primary'}">${l.overdueDays > 0 ? `${l.overdueDays}d OVERDUE` : 'BORROWED'}</span></td>
               <td class="text-danger fw-bold">${l.estimatedFine > 0 ? `₹ ${l.estimatedFine.toFixed(2)}` : '₹ 0.00'}</td>
-              <td>
-                ${canReissue
-                  ? `<button class="btn btn-sm btn-outline-primary" onclick="reissueStudentBook(${l.id})"><i class="bi bi-arrow-clockwise"></i> Reissue</button>`
-                  : '-'}
-              </td>
+              <td>${actionBtn}</td>
             </tr>
           `;
           }).join('');
@@ -523,19 +553,21 @@
         }
         tbody.innerHTML = books.map(b => {
           const canReissue = b.status === 'ISSUED' && b.overdueDays === 0 && (b.reissueCount || 0) < 2;
+          const badgeCls = b.status === 'RETURNED' ? 'bg-success' : (b.status === 'OVERDUE' ? 'bg-danger' : (b.status === 'ISSUED' ? 'bg-primary' : 'bg-secondary'));
+          const actionCol = canReissue
+            ? `<button class="btn btn-sm btn-outline-primary" onclick="reissueStudentBook(${b.id})"><i class="bi bi-arrow-clockwise"></i> Reissue</button>`
+            : (b.estimatedFine > 0
+              ? `<button class="btn btn-sm btn-danger" onclick="showTab('fines')">Pay ₹${b.estimatedFine.toFixed(0)}</button>`
+              : '-');
           return `
           <tr>
             <td><strong>${b.bookTitle}</strong></td>
             <td>${b.issueDate ? new Date(b.issueDate).toLocaleDateString() : '-'}</td>
             <td>${b.reissueDate ? `${new Date(b.reissueDate).toLocaleDateString()} <small class="text-muted">(#${b.reissueCount})</small>` : '-'}</td>
             <td>${b.dueDate ? new Date(b.dueDate).toLocaleDateString() : '-'}</td>
-            <td><span class="badge ${b.status === 'RETURNED' ? 'bg-success' : (b.status === 'ISSUED' ? 'bg-primary' : 'bg-secondary')}">${b.status}</span></td>
+            <td><span class="badge ${badgeCls}">${b.status}</span>${b.overdueDays > 0 ? `<br><small class="text-danger fw-semibold">${b.overdueDays}d late · ₹${b.estimatedFine.toFixed(2)}</small>` : ''}</td>
             <td class="small">${b.remarks || '-'}</td>
-            <td>
-              ${canReissue
-                ? `<button class="btn btn-sm btn-outline-primary" onclick="reissueStudentBook(${b.id})"><i class="bi bi-arrow-clockwise"></i> Reissue</button>`
-                : '-'}
-            </td>
+            <td>${actionCol}</td>
           </tr>
         `;
         }).join('');

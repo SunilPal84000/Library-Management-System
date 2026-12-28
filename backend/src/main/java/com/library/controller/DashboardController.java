@@ -6,6 +6,7 @@ import com.library.repository.LibrarySettingRepository;
 import com.library.repository.StudentRepository;
 import com.library.repository.UserRepository;
 import com.library.service.DashboardService;
+import com.library.service.IssueReturnService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
@@ -23,15 +24,18 @@ import java.util.Map;
 public class DashboardController {
 
     private final DashboardService dashboardService;
+    private final IssueReturnService issueReturnService;
     private final LibrarySettingRepository settingRepository;
     private final UserRepository userRepository;
     private final StudentRepository studentRepository;
 
     public DashboardController(DashboardService dashboardService,
+                               IssueReturnService issueReturnService,
                                LibrarySettingRepository settingRepository,
                                UserRepository userRepository,
                                StudentRepository studentRepository) {
         this.dashboardService = dashboardService;
+        this.issueReturnService = issueReturnService;
         this.settingRepository = settingRepository;
         this.userRepository = userRepository;
         this.studentRepository = studentRepository;
@@ -41,6 +45,7 @@ public class DashboardController {
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Get aggregate statistics for Admin dashboard")
     public ResponseEntity<DashboardDtos.AdminDashboardResponse> getAdminDashboard() {
+        issueReturnService.syncOverdueFines();
         return ResponseEntity.ok(dashboardService.getAdminDashboard());
     }
 
@@ -48,6 +53,7 @@ public class DashboardController {
     @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     @Operation(summary = "Get circulation statistics for Librarian dashboard")
     public ResponseEntity<DashboardDtos.LibrarianDashboardResponse> getLibrarianDashboard() {
+        issueReturnService.syncOverdueFines();
         return ResponseEntity.ok(dashboardService.getLibrarianDashboard());
     }
 
@@ -56,6 +62,7 @@ public class DashboardController {
     @Operation(summary = "Get personalized metrics for Student portal")
     public ResponseEntity<DashboardDtos.StudentDashboardResponse> getStudentDashboard(@AuthenticationPrincipal UserDetails userDetails) {
         Long studentId = getStudentProfileId(userDetails);
+        issueReturnService.syncOverdueFinesForStudent(studentId);
         return ResponseEntity.ok(dashboardService.getStudentDashboard(studentId));
     }
 

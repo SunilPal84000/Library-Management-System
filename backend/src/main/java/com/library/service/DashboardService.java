@@ -49,7 +49,7 @@ public class DashboardService {
         long totalTitles = bookRepository.count();
         long totalCopies = bookRepository.sumTotalCopies();
         long availableCopies = bookRepository.sumAvailableCopies();
-        long issuedBooks = issueRepository.countByStatus(IssueStatus.ISSUED);
+        long issuedBooks = issueRepository.countByStatusIn(List.of(IssueStatus.ISSUED, IssueStatus.OVERDUE));
         long overdueBooks = issueRepository.countOverdueBooks(LocalDate.now());
         long totalStudents = studentRepository.count();
         long totalLibrarians = librarianRepository.count();
@@ -76,7 +76,7 @@ public class DashboardService {
     public DashboardDtos.LibrarianDashboardResponse getLibrarianDashboard() {
         long totalTitles = bookRepository.count();
         long availableCopies = bookRepository.sumAvailableCopies();
-        long issuedBooks = issueRepository.countByStatus(IssueStatus.ISSUED);
+        long issuedBooks = issueRepository.countByStatusIn(List.of(IssueStatus.ISSUED, IssueStatus.OVERDUE));
         long overdueBooks = issueRepository.countOverdueBooks(LocalDate.now());
         long pendingRequests = issueRepository.countByStatus(IssueStatus.REQUESTED);
         long totalStudents = studentRepository.count();

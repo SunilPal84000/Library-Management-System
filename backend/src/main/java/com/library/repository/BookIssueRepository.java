@@ -38,6 +38,14 @@ public interface BookIssueRepository extends JpaRepository<BookIssue, Long> {
 
     long countByStatus(IssueStatus status);
 
+    long countByStatusIn(Collection<IssueStatus> statuses);
+
+    @Query("SELECT bi FROM BookIssue bi JOIN FETCH bi.book b JOIN FETCH bi.student s JOIN FETCH s.user WHERE (bi.status = 'ISSUED' OR bi.status = 'OVERDUE') AND bi.dueDate IS NOT NULL AND bi.dueDate < :today")
+    List<BookIssue> findExpiredActiveIssues(@Param("today") LocalDate today);
+
+    @Query("SELECT bi FROM BookIssue bi JOIN FETCH bi.book b JOIN FETCH bi.student s JOIN FETCH s.user WHERE s.id = :studentId AND (bi.status = 'ISSUED' OR bi.status = 'OVERDUE') AND bi.dueDate IS NOT NULL AND bi.dueDate < :today")
+    List<BookIssue> findExpiredActiveIssuesForStudent(@Param("studentId") Long studentId, @Param("today") LocalDate today);
+
     @Query("SELECT COUNT(bi) FROM BookIssue bi WHERE bi.status = 'OVERDUE' OR (bi.status = 'ISSUED' AND bi.dueDate < :today)")
     long countOverdueBooks(@Param("today") LocalDate today);
 

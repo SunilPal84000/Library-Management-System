@@ -40,6 +40,7 @@ public class IssueReturnController {
     @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     @Operation(summary = "List all issue records optionally filtered by status")
     public ResponseEntity<List<IssueReturnDtos.BookIssueResponse>> getAllIssues(@RequestParam(required = false) IssueStatus status) {
+        issueReturnService.syncOverdueFines();
         return ResponseEntity.ok(issueReturnService.getAllIssues(status));
     }
 
@@ -94,6 +95,7 @@ public class IssueReturnController {
     @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     @Operation(summary = "List all student fines and dues")
     public ResponseEntity<List<IssueReturnDtos.FineResponse>> getAllFines() {
+        issueReturnService.syncOverdueFines();
         return ResponseEntity.ok(issueReturnService.getAllFines());
     }
 
@@ -131,6 +133,7 @@ public class IssueReturnController {
     @Operation(summary = "Get list of all current and historical books for logged-in student")
     public ResponseEntity<List<IssueReturnDtos.BookIssueResponse>> getMyBooks(@AuthenticationPrincipal UserDetails userDetails) {
         Long studentId = getStudentProfileId(userDetails);
+        issueReturnService.syncOverdueFinesForStudent(studentId);
         return ResponseEntity.ok(issueReturnService.getIssuesForStudent(studentId));
     }
 
@@ -149,6 +152,7 @@ public class IssueReturnController {
     @Operation(summary = "Get pending and cleared fines for logged-in student")
     public ResponseEntity<List<IssueReturnDtos.FineResponse>> getMyFines(@AuthenticationPrincipal UserDetails userDetails) {
         Long studentId = getStudentProfileId(userDetails);
+        issueReturnService.syncOverdueFinesForStudent(studentId);
         return ResponseEntity.ok(issueReturnService.getFinesForStudent(studentId));
     }
 

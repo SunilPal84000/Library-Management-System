@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -235,11 +236,11 @@ public class IssueReturnService {
         if (!issue.getStudent().getUser().isActive() || issue.getStudent().getMembershipStatus() != MembershipStatus.ACTIVE) {
             throw new BadRequestException("Active membership is required to reissue a book.");
         }
+        if (issue.getStatus() == IssueStatus.OVERDUE || (issue.getDueDate() != null && LocalDate.now().isAfter(issue.getDueDate()))) {
+            throw new BadRequestException("Overdue books cannot be reissued online. Please return and settle fines at the counter.");
+        }
         if (issue.getStatus() != IssueStatus.ISSUED) {
             throw new BadRequestException("Only currently ISSUED books can be reissued (status: " + issue.getStatus() + ").");
-        }
-        if (issue.getDueDate() != null && LocalDate.now().isAfter(issue.getDueDate())) {
-            throw new BadRequestException("Overdue books cannot be reissued online. Please return and settle fines at the counter.");
         }
         if (issue.getReissueCount() >= 2) {
             throw new BadRequestException("Maximum reissue limit (2) reached for this book loan.");
@@ -309,15 +310,10 @@ public class IssueReturnService {
             bookRepository.save(book);
         }
 
-        // Create fines if any
+        // Create or update automatic late return fine without creating duplicates
         if (lateFine.compareTo(BigDecimal.ZERO) > 0) {
-            Fine fine = new Fine();
-            fine.setStudent(issue.getStudent());
-            fine.setBookIssue(issue);
-            fine.setFineType(FineType.LATE_RETURN);
-            fine.setAmount(lateFine);
-            fine.setDescription("Overdue late return fine (" + lateDays + " days @ ₹" + finePerDay + "/day)");
-            fineRepository.save(fine);
+            String desc = "Overdue late return fine (" + lateDays + " days @ ₹" + finePerDay + "/day)";
+            upsertLateReturnFine(issue, lateFine, desc);
         }
 
         if (damageFine.compareTo(BigDecimal.ZERO) > 0) {
@@ -398,6 +394,80 @@ public class IssueReturnService {
             fine.setDescription((fine.getDescription() != null ? fine.getDescription() + " | " : "") + "Waived: " + reason.trim());
         }
         return toFineResponse(fineRepository.save(fine));
+    }
+
+    // ─── Automatic Overdue Fine Sync ─────────────────────────────────
+
+    @Transactional
+    public int syncOverdueFines() {
+        return syncOverdueIssuesList(issueRepository.findExpiredActiveIssues(LocalDate.now()));
+    }
+
+    @Transactional
+    public int syncOverdueFinesForStudent(Long studentId) {
+        return syncOverdueIssuesList(issueRepository.findExpiredActiveIssuesForStudent(studentId, LocalDate.now()));
+    }
+
+    private int syncOverdueIssuesList(List<BookIssue> expiredIssues) {
+        if (expiredIssues == null || expiredIssues.isEmpty()) {
+            return 0;
+        }
+        LocalDate today = LocalDate.now();
+        BigDecimal finePerDay = getEffectiveFinePerDay();
+        int updated = 0;
+
+        for (BookIssue issue : expiredIssues) {
+            if (issue.getDueDate() == null || !today.isAfter(issue.getDueDate())) {
+                continue;
+            }
+            if (issue.getStatus() == IssueStatus.ISSUED) {
+                issue.setStatus(IssueStatus.OVERDUE);
+                issueRepository.save(issue);
+            }
+            long lateDays = ChronoUnit.DAYS.between(issue.getDueDate(), today);
+            BigDecimal expectedFine = finePerDay.multiply(BigDecimal.valueOf(lateDays));
+            if (expectedFine.compareTo(BigDecimal.ZERO) > 0) {
+                String desc = "Automatic overdue fine (" + lateDays + " day" + (lateDays == 1 ? "" : "s") + " @ ₹" + finePerDay + "/day)";
+                if (upsertLateReturnFine(issue, expectedFine, desc)) {
+                    updated++;
+                }
+            }
+        }
+        return updated;
+    }
+
+    private boolean upsertLateReturnFine(BookIssue issue, BigDecimal expectedFine, String description) {
+        Optional<Fine> existingOpt = fineRepository.findFirstByBookIssueIdAndFineTypeOrderByIdAsc(
+                issue.getId(), FineType.LATE_RETURN);
+
+        if (existingOpt.isEmpty()) {
+            Fine fine = new Fine();
+            fine.setStudent(issue.getStudent());
+            fine.setBookIssue(issue);
+            fine.setFineType(FineType.LATE_RETURN);
+            fine.setAmount(expectedFine);
+            fine.setPaidAmount(BigDecimal.ZERO);
+            fine.setStatus(FineStatus.PENDING);
+            fine.setDescription(description);
+            fineRepository.save(fine);
+            return true;
+        }
+
+        Fine existing = existingOpt.get();
+        if (existing.getStatus() == FineStatus.PENDING && existing.getAmount().compareTo(expectedFine) < 0) {
+            existing.setAmount(expectedFine);
+            existing.setDescription(description);
+            fineRepository.save(existing);
+            return true;
+        }
+        if (existing.getStatus() == FineStatus.PAID && existing.getPaidAmount().compareTo(expectedFine) < 0) {
+            existing.setAmount(expectedFine);
+            existing.setStatus(FineStatus.PENDING);
+            existing.setDescription(description);
+            fineRepository.save(existing);
+            return true;
+        }
+        return false;
     }
 
     // ─── Mappers ─────────────────────────────────────────────────────

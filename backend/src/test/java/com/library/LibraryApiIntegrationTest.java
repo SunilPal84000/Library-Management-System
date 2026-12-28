@@ -2,6 +2,8 @@ package com.library;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.library.repository.BookIssueRepository;
+import com.library.repository.FineRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -30,6 +32,12 @@ class LibraryApiIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private BookIssueRepository bookIssueRepository;
+
+    @Autowired
+    private FineRepository fineRepository;
 
     private String loginAndGetToken(String email, String password) throws Exception {
         String body = "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
@@ -674,5 +682,60 @@ class LibraryApiIntegrationTest {
         mockMvc.perform(delete("/api/student/study-logs/" + javaLogId)
                         .header("Authorization", "Bearer " + stuToken))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    @Order(8)
+    @DisplayName("8. Automatic Overdue Fine Application & Student Dashboard / Fines Visibility")
+    void testAutomaticOverdueFineAppliesAndShowsToStudent() throws Exception {
+        String libToken = loginAndGetToken("librarian@library.edu", "Librarian@2026!");
+        String stuToken = loginAndGetToken("student@library.edu", "Student@2026!");
+
+        long studentId = objectMapper.readTree(
+                mockMvc.perform(get("/api/student/profile").header("Authorization", "Bearer " + stuToken))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()
+        ).get("id").asLong();
+
+        long bookId = objectMapper.readTree(
+                mockMvc.perform(get("/api/public/books")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()
+        ).get(0).get("id").asLong();
+
+        // Issue book, then expire its due date by 3 days to simulate elapsed loan period
+        MvcResult issueRes = mockMvc.perform(post("/api/librarian/issues")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bookId\":" + bookId + ",\"studentId\":" + studentId + ",\"remarks\":\"Overdue sync test\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long issueId = objectMapper.readTree(issueRes.getResponse().getContentAsString()).get("id").asLong();
+
+        var issueEntity = bookIssueRepository.findById(issueId).orElseThrow();
+        issueEntity.setDueDate(java.time.LocalDate.now().minusDays(3));
+        bookIssueRepository.save(issueEntity);
+
+        // Accessing student dashboard or fines auto-syncs overdue status and creates ₹30 pending fine
+        mockMvc.perform(get("/api/student/dashboard")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.overdueBooksCount").value(greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.pendingFines").value(greaterThanOrEqualTo(30.0)));
+
+        mockMvc.perform(get("/api/student/my-fines")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.bookIssueId==" + issueId + " && @.status=='PENDING')].amount", hasItem(30.0)));
+
+        int fineCountBeforeReturn = fineRepository.findByStudentIdWithDetails(studentId).size();
+
+        // Returning the book must NOT create a duplicate LATE_RETURN fine row
+        mockMvc.perform(post("/api/librarian/returns")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"issueId\":" + issueId + ",\"conditionStatus\":\"GOOD\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fineAmount").value(30.0));
+
+        int fineCountAfterReturn = fineRepository.findByStudentIdWithDetails(studentId).size();
+        org.junit.jupiter.api.Assertions.assertEquals(fineCountBeforeReturn, fineCountAfterReturn);
     }
 }
