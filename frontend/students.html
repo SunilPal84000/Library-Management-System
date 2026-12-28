@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,6 +9,7 @@
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
   <link href="assets/css/main.css" rel="stylesheet">
 </head>
+
 <body class="bg-light">
 
   <nav class="navbar navbar-expand-lg navbar-dark bg-primary sticky-top shadow-sm">
@@ -21,18 +23,27 @@
       </button>
       <div class="collapse navbar-collapse" id="navContent">
         <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-          <li class="nav-item"><a class="nav-link" id="dashNavLink" href="admin-dashboard.html"><i class="fa-solid fa-gauge me-1"></i> Dashboard</a></li>
-          <li class="nav-item"><a class="nav-link" href="books.html"><i class="fa-solid fa-book me-1"></i> Books</a></li>
-          <li class="nav-item"><a class="nav-link active" href="students.html"><i class="fa-solid fa-user-graduate me-1"></i> Students</a></li>
-          <li class="nav-item"><a class="nav-link" href="issue-books.html"><i class="fa-solid fa-hand-holding-hand me-1"></i> Issue Desk</a></li>
-          <li class="nav-item"><a class="nav-link" href="return-books.html"><i class="fa-solid fa-rotate-left me-1"></i> Return Desk</a></li>
-          <li class="nav-item"><a class="nav-link" href="payments.html"><i class="fa-solid fa-credit-card me-1"></i> Payments</a></li>
-          <li class="nav-item"><a class="nav-link" href="receipts.html"><i class="fa-solid fa-receipt me-1"></i> Receipts</a></li>
-          <li class="nav-item"><a class="nav-link" href="reports.html"><i class="fa-solid fa-chart-line me-1"></i> Reports</a></li>
+          <li class="nav-item"><a class="nav-link" id="dashNavLink" href="admin-dashboard.html"><i
+                class="fa-solid fa-gauge me-1"></i> Dashboard</a></li>
+          <li class="nav-item"><a class="nav-link" href="books.html"><i class="fa-solid fa-book me-1"></i> Books</a>
+          </li>
+          <li class="nav-item"><a class="nav-link active" href="students.html"><i
+                class="fa-solid fa-user-graduate me-1"></i> Students</a></li>
+          <li class="nav-item"><a class="nav-link" href="issue-books.html"><i
+                class="fa-solid fa-hand-holding-hand me-1"></i> Issue Desk</a></li>
+          <li class="nav-item"><a class="nav-link" href="return-books.html"><i class="fa-solid fa-rotate-left me-1"></i>
+              Return Desk</a></li>
+          <li class="nav-item"><a class="nav-link" href="payments.html"><i class="fa-solid fa-credit-card me-1"></i>
+              Payments</a></li>
+          <li class="nav-item"><a class="nav-link" href="receipts.html"><i class="fa-solid fa-receipt me-1"></i>
+              Receipts</a></li>
+          <li class="nav-item"><a class="nav-link" href="reports.html"><i class="fa-solid fa-chart-line me-1"></i>
+              Reports</a></li>
         </ul>
         <div class="d-flex align-items-center gap-3">
           <span class="text-white-50 small" id="nav-user-name">Authenticated</span>
-          <button class="btn btn-outline-light btn-sm" onclick="AuthGuard.logout()"><i class="fa-solid fa-arrow-right-from-bracket me-1"></i> Logout</button>
+          <button class="btn btn-outline-light btn-sm" onclick="AuthGuard.logout()"><i
+              class="fa-solid fa-arrow-right-from-bracket me-1"></i> Logout</button>
         </div>
       </div>
     </div>
@@ -41,7 +52,8 @@
   <div class="container-fluid px-4 py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
       <div>
-        <h2 class="h3 fw-bold mb-1"><i class="fa-solid fa-user-graduate text-primary me-2"></i>Student Membership Directory</h2>
+        <h2 class="h3 fw-bold mb-1"><i class="fa-solid fa-user-graduate text-primary me-2"></i>Student Membership
+          Directory</h2>
         <p class="text-muted mb-0">Enroll, edit, search, sort, and manage student library memberships.</p>
       </div>
       <div class="d-flex gap-2 mt-2 mt-md-0">
@@ -58,7 +70,8 @@
           <div class="col-md-5">
             <div class="input-group">
               <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
-              <input type="text" id="studentSearchInput" class="form-control" placeholder="Search Student ID, Name, Department, or Email..." oninput="applyStudentFilters()">
+              <input type="text" id="studentSearchInput" class="form-control"
+                placeholder="Search Student ID, Name, Department, or Email..." oninput="applyStudentFilters()">
             </div>
           </div>
           <div class="col-md-3">
@@ -78,7 +91,8 @@
             </select>
           </div>
           <div class="col-md-1">
-            <button class="btn btn-outline-secondary w-100" title="Refresh" onclick="loadStudents()"><i class="fa-solid fa-arrows-rotate"></i></button>
+            <button class="btn btn-outline-secondary w-100" title="Refresh" onclick="loadStudents()"><i
+                class="fa-solid fa-arrows-rotate"></i></button>
           </div>
         </div>
       </div>
@@ -100,7 +114,10 @@
               </tr>
             </thead>
             <tbody id="studentsTableBody">
-              <tr><td colspan="7" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i> Loading student records...</td></tr>
+              <tr>
+                <td colspan="7" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>
+                  Loading student records...</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -119,19 +136,29 @@
         <form id="enrollForm" onsubmit="handleEnrollStudent(event)">
           <div class="modal-body">
             <div class="row g-3">
-              <div class="col-md-6"><label class="form-label fw-semibold">First Name *</label><input type="text" name="firstName" class="form-control" required></div>
-              <div class="col-md-6"><label class="form-label fw-semibold">Last Name *</label><input type="text" name="lastName" class="form-control" required></div>
-              <div class="col-md-6"><label class="form-label fw-semibold">Email Address *</label><input type="email" name="email" class="form-control" required></div>
-              <div class="col-md-6"><label class="form-label fw-semibold">Temporary Password *</label><input type="password" name="password" class="form-control" required minlength="6" value="Student@2026!"></div>
-              <div class="col-md-4"><label class="form-label fw-semibold">Department</label><input type="text" name="department" class="form-control"></div>
-              <div class="col-md-4"><label class="form-label fw-semibold">Semester</label><input type="text" name="semester" class="form-control"></div>
-              <div class="col-md-4"><label class="form-label fw-semibold">Phone Number</label><input type="text" name="phone" class="form-control"></div>
-              <div class="col-12"><label class="form-label fw-semibold">Address / Hostel</label><input type="text" name="address" class="form-control"></div>
+              <div class="col-md-6"><label class="form-label fw-semibold">First Name *</label><input type="text"
+                  name="firstName" class="form-control" required></div>
+              <div class="col-md-6"><label class="form-label fw-semibold">Last Name *</label><input type="text"
+                  name="lastName" class="form-control" required></div>
+              <div class="col-md-6"><label class="form-label fw-semibold">Email Address *</label><input type="email"
+                  name="email" class="form-control" required></div>
+              <div class="col-md-6"><label class="form-label fw-semibold">Temporary Password *</label><input
+                  type="password" name="password" class="form-control" required minlength="6" value="Student@2026!">
+              </div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Department</label><input type="text"
+                  name="department" class="form-control"></div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Semester</label><input type="text"
+                  name="semester" class="form-control"></div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Phone Number</label><input type="text"
+                  name="phone" class="form-control"></div>
+              <div class="col-12"><label class="form-label fw-semibold">Address / Hostel</label><input type="text"
+                  name="address" class="form-control"></div>
             </div>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="submit" id="enrollBtn" class="btn btn-primary"><i class="fa-solid fa-save me-1"></i> Register Student</button>
+            <button type="submit" id="enrollBtn" class="btn btn-primary"><i class="fa-solid fa-save me-1"></i> Register
+              Student</button>
           </div>
         </form>
       </div>
@@ -143,18 +170,24 @@
     <div class="modal-dialog modal-lg">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-pen text-primary me-2"></i>Edit Student Profile</h5>
+          <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-pen text-primary me-2"></i>Edit Student Profile
+          </h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <form id="editStudentForm" onsubmit="handleUpdateStudent(event)">
           <input type="hidden" id="editStuId">
           <div class="modal-body">
             <div class="row g-3">
-              <div class="col-md-6"><label class="form-label fw-semibold">First Name *</label><input type="text" id="esFirst" class="form-control" required></div>
-              <div class="col-md-6"><label class="form-label fw-semibold">Last Name *</label><input type="text" id="esLast" class="form-control" required></div>
-              <div class="col-md-4"><label class="form-label fw-semibold">Phone</label><input type="text" id="esPhone" class="form-control"></div>
-              <div class="col-md-4"><label class="form-label fw-semibold">Department</label><input type="text" id="esDept" class="form-control"></div>
-              <div class="col-md-4"><label class="form-label fw-semibold">Semester</label><input type="text" id="esSem" class="form-control"></div>
+              <div class="col-md-6"><label class="form-label fw-semibold">First Name *</label><input type="text"
+                  id="esFirst" class="form-control" required></div>
+              <div class="col-md-6"><label class="form-label fw-semibold">Last Name *</label><input type="text"
+                  id="esLast" class="form-control" required></div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Phone</label><input type="text" id="esPhone"
+                  class="form-control"></div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Department</label><input type="text"
+                  id="esDept" class="form-control"></div>
+              <div class="col-md-4"><label class="form-label fw-semibold">Semester</label><input type="text" id="esSem"
+                  class="form-control"></div>
               <div class="col-md-6">
                 <label class="form-label fw-semibold">Membership Status</label>
                 <select id="esStatus" class="form-select">
@@ -164,12 +197,14 @@
                   <option value="EXPIRED">EXPIRED</option>
                 </select>
               </div>
-              <div class="col-md-6"><label class="form-label fw-semibold">Address</label><input type="text" id="esAddress" class="form-control"></div>
+              <div class="col-md-6"><label class="form-label fw-semibold">Address</label><input type="text"
+                  id="esAddress" class="form-control"></div>
             </div>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="submit" id="updateStuBtn" class="btn btn-primary"><i class="fa-solid fa-save me-1"></i> Save Changes</button>
+            <button type="submit" id="updateStuBtn" class="btn btn-primary"><i class="fa-solid fa-save me-1"></i> Save
+              Changes</button>
           </div>
         </form>
       </div>
@@ -345,4 +380,5 @@
     }
   </script>
 </body>
+
 </html>
