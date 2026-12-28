@@ -85,7 +85,7 @@ public class DataInitializer implements CommandLineRunner {
             settingRepository.save(new LibrarySetting("FINE_PER_DAY", "10.00", "Fine in INR per overdue day"));
             settingRepository.save(new LibrarySetting("DEFAULT_ISSUE_DAYS", "14", "Standard loan duration"));
             settingRepository.save(new LibrarySetting("MAX_BOOKS_STUDENT", "4", "Maximum concurrently issued books per student"));
-            settingRepository.save(new LibrarySetting("LIBRARY_NAME", "Apex Central Academic Library", "Official library title"));
+            settingRepository.save(new LibrarySetting("LIBRARY_NAME", "LibraNova", "Official library title"));
             log.info("Initialized default library settings.");
         }
     }

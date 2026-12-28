@@ -11,10 +11,10 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @OpenAPIDefinition(
         info = @Info(
-                title = "Advanced Library Management System API",
+                title = "LibraNova Smart Library Management System API",
                 version = "1.0.0",
                 description = "Enterprise REST API for Library Circulation, Inventory, Fines, Payments, Receipts, and Reporting",
-                contact = @Contact(name = "Apex Central Academic Library", email = "admin@library.edu")
+                contact = @Contact(name = "LibraNova (Developed by Sunil Pal Developer)", email = "admin@library.edu")
         ),
         security = @SecurityRequirement(name = "bearerAuth")
 )

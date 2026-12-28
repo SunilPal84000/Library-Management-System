@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 
 @ConfigurationProperties(prefix = "app.library")
 public class LibraryProperties {
-    private String name = "Apex Central Academic Library";
+    private String name = "LibraNova";
     private String address = "Knowledge Park III, Institutional Area, Greater Noida, UP - 201306";
     private BigDecimal finePerDay = new BigDecimal("10.00");
     private int defaultIssueDays = 14;

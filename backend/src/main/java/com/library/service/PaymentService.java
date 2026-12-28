@@ -55,7 +55,7 @@ public class PaymentService {
 
     public PaymentDtos.UpiQrConfigResponse getUpiQrConfig() {
         String upiId = "";
-        String payeeName = libraryProperties != null ? libraryProperties.getName() : "Apex Central Academic Library";
+        String payeeName = libraryProperties != null ? libraryProperties.getName() : "LibraNova";
         if (settingRepository != null) {
             upiId = settingRepository.findByKey("LIBRARY_UPI_ID")
                     .map(s -> s.getValue() != null ? s.getValue().trim() : "")
