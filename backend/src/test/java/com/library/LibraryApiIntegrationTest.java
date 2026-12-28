@@ -564,4 +564,115 @@ class LibraryApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(1))));
     }
+
+    @Test
+    @Order(7)
+    @DisplayName("7. Daily & Monthly Student Study, Homework, Test Marks & Attendance Reports (Student & Admin)")
+    void testStudentAndAdminDailyMonthlyReportsLifecycle() throws Exception {
+        String adminToken = loginAndGetToken("admin@library.edu", "Admin@Library2026!");
+        String stuToken = loginAndGetToken("student@library.edu", "Student@2026!");
+
+        MvcResult profRes = mockMvc.perform(get("/api/student/profile")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        long studentId = objectMapper.readTree(profRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Student logs Java (2 hrs) & DBMS (2 hrs)
+        MvcResult javaLog = mockMvc.perform(post("/api/student/study-logs")
+                        .header("Authorization", "Bearer " + stuToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "studyDate": "2026-12-28",
+                                  "subjectName": "Java",
+                                  "studyHours": 2.00,
+                                  "homeworkAssigned": 1,
+                                  "homeworkCompleted": 1,
+                                  "testName": "Java Unit Test",
+                                  "testMarksObtained": 45,
+                                  "testMaxMarks": 50,
+                                  "performanceRating": "Good",
+                                  "remarks": "Streams & Lambdas"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.subjectName").value("Java"))
+                .andReturn();
+        long javaLogId = objectMapper.readTree(javaLog.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/student/study-logs")
+                        .header("Authorization", "Bearer " + stuToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "studyDate": "2026-12-28",
+                                  "subjectName": "DBMS",
+                                  "studyHours": 2.00,
+                                  "homeworkAssigned": 1,
+                                  "homeworkCompleted": 1,
+                                  "performanceRating": "Good"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        // Admin adds HTML/CSS (2 hrs) & marks Present for 2026-12-28 (if not already present)
+        mockMvc.perform(post("/api/admin/students/" + studentId + "/study-logs")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "studyDate": "2026-12-28",
+                                  "subjectName": "HTML/CSS",
+                                  "studyHours": 2.00,
+                                  "homeworkAssigned": 0,
+                                  "homeworkCompleted": 0,
+                                  "performanceRating": "Good"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        // Student cannot access Admin student-report endpoint -> 403
+        mockMvc.perform(get("/api/admin/students/" + studentId + "/reports/daily?date=2026-12-28")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isForbidden());
+
+        // Both Student & Admin Daily Reports return 6.00 hrs, 3 subjects, 2/2 homework, Good performance
+        mockMvc.perform(get("/api/student/reports/daily?date=2026-12-28")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.formattedDate").value("28 December 2026"))
+                .andExpect(jsonPath("$.totalStudyHours").value(6.0))
+                .andExpect(jsonPath("$.subjectsStudied").value(3))
+                .andExpect(jsonPath("$.homeworkCompleted").value(2))
+                .andExpect(jsonPath("$.homeworkAssigned").value(2))
+                .andExpect(jsonPath("$.dailyPerformance").value("Good"))
+                .andExpect(jsonPath("$.subjectBreakdown", hasSize(3)));
+
+        mockMvc.perform(get("/api/admin/students/" + studentId + "/reports/daily?date=2026-12-28")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalStudyHours").value(6.0))
+                .andExpect(jsonPath("$.subjectsStudied").value(3));
+
+        // Monthly Reports -> 200 OK with working days, attendance %, subject summaries & test results
+        mockMvc.perform(get("/api/student/reports/monthly?year=2026&month=12")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.monthLabel").value("December 2026"))
+                .andExpect(jsonPath("$.workingDays").value(27))
+                .andExpect(jsonPath("$.totalStudyHours").value(6.0))
+                .andExpect(jsonPath("$.totalHomeworkCompleted").value(2))
+                .andExpect(jsonPath("$.testResults", hasSize(1)));
+
+        mockMvc.perform(get("/api/admin/students/" + studentId + "/reports/monthly?year=2026&month=12")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.workingDays").value(27));
+
+        // Delete study log -> 204
+        mockMvc.perform(delete("/api/student/study-logs/" + javaLogId)
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isNoContent());
+    }
 }

@@ -107,6 +107,19 @@ Authorization: Bearer <jwt_token>
 
 ---
 
+## 📅 8C. Daily & Monthly Student Study & Attendance Reports
+- `GET /api/student/reports/daily?date=YYYY-MM-DD` — Logged-in student's Daily Attendance & Study Report (`ROLE_STUDENT`, `200 OK`)
+- `GET /api/student/reports/monthly?year=2026&month=12` — Logged-in student's Monthly Attendance Report & Study Summary (`ROLE_STUDENT`, `200 OK`)
+- `POST /api/student/study-logs` — Student logs subject study hours, homework completion, and self-test scores (`ROLE_STUDENT`, `201 Created`)
+- `DELETE /api/student/study-logs/{id}` — Delete own study log entry (`ROLE_STUDENT`, `204 No Content`)
+- `GET /api/admin/students/{studentId}/reports/daily?date=YYYY-MM-DD` — Admin view of a student's Daily Report (`ROLE_ADMIN`, `200 OK`)
+- `GET /api/admin/students/{studentId}/reports/monthly?year=2026&month=12` — Admin view of a student's Monthly Report (`ROLE_ADMIN`, `200 OK`)
+- `POST /api/admin/students/{studentId}/study-logs` — Admin records study hours, homework, test marks & performance (`ROLE_ADMIN`, `201 Created`)
+- `POST /api/admin/students/{studentId}/attendance` — Admin marks Present attendance for a date (`ROLE_ADMIN`, `201 Created`)
+- `DELETE /api/admin/study-logs/{id}` — Admin deletes a study log entry (`ROLE_ADMIN`, `204 No Content`)
+
+---
+
 ## 📊 9. Reports & Exports (`/api/reports`)
 *(Requires `ROLE_ADMIN` or `ROLE_LIBRARIAN`)*
 - `GET /api/reports/daily-collection?date=YYYY-MM-DD` — Daily fee & fine collection report

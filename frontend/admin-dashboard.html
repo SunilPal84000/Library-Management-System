@@ -25,6 +25,7 @@
         <li><a href="#" onclick="showTab('books')"><i class="bi bi-book"></i> Book Inventory</a></li>
         <li><a href="#" onclick="showTab('categories')"><i class="bi bi-tags"></i> Book Categories</a></li>
         <li><a href="#" onclick="showTab('students')"><i class="bi bi-people"></i> Manage Students</a></li>
+        <li><a href="#" onclick="showTab('student-reports')"><i class="bi bi-clipboard2-data"></i> Student Study Reports</a></li>
         <li><a href="#" onclick="showTab('librarians')"><i class="bi bi-person-badge"></i> Manage Librarians</a></li>
         <li><a href="#" onclick="showTab('payments')"><i class="bi bi-credit-card"></i> Payments & Receipts</a></li>
         <li><a href="#" onclick="showTab('logs')"><i class="bi bi-clock-history"></i> Audit Activity Logs</a></li>
@@ -204,6 +205,60 @@
               </table>
             </div>
           </div>
+        </div>
+
+        <!-- TAB: STUDENT STUDY & ATTENDANCE REPORTS -->
+        <div id="tab-student-reports" class="tab-pane d-none">
+          <div class="card card-custom mb-4 no-print">
+            <div class="card-header">
+              <span><i class="bi bi-clipboard2-data text-primary me-2"></i>Student Daily &amp; Monthly Attendance / Study Reports</span>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-sm btn-primary" onclick="openAdminStudyLogModal()">
+                  <i class="bi bi-plus-lg me-1"></i> Add Study / Homework / Test
+                </button>
+                <button class="btn btn-sm btn-success" onclick="markAdminStudentPresent()">
+                  <i class="bi bi-person-check me-1"></i> Mark Present (Date)
+                </button>
+                <button class="btn btn-sm btn-outline-secondary" onclick="window.print()">
+                  <i class="bi bi-printer me-1"></i> Print Report
+                </button>
+              </div>
+            </div>
+            <div class="p-3">
+              <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Select Student *</label>
+                  <select id="adminRepStudentId" class="form-select" onchange="loadAdminSelectedStudentReport()"></select>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label small fw-semibold">Report Type</label>
+                  <div class="btn-group w-100" role="group">
+                    <button type="button" id="adminBtnDailyMode" class="btn btn-primary btn-sm" onclick="switchAdminReportMode('daily')">1. Daily Report</button>
+                    <button type="button" id="adminBtnMonthlyMode" class="btn btn-outline-primary btn-sm" onclick="switchAdminReportMode('monthly')">2. Monthly Report</button>
+                  </div>
+                </div>
+                <div class="col-md-3" id="adminDailyPickerWrap">
+                  <label class="form-label small fw-semibold">Daily Report Date</label>
+                  <input type="date" id="adminDailyDate" class="form-control form-control-sm" onchange="loadAdminSelectedStudentReport()">
+                </div>
+                <div class="col-md-3 d-none" id="adminMonthlyPickerWrap">
+                  <label class="form-label small fw-semibold">Month &amp; Year</label>
+                  <div class="d-flex gap-2">
+                    <select id="adminMonthlyMonth" class="form-select form-select-sm" onchange="loadAdminSelectedStudentReport()"></select>
+                    <input type="number" id="adminMonthlyYear" class="form-control form-control-sm" style="width:90px;" min="2020" max="2099" onchange="loadAdminSelectedStudentReport()">
+                  </div>
+                </div>
+                <div class="col-md-2">
+                  <button class="btn btn-outline-primary btn-sm w-100" onclick="loadAdminSelectedStudentReport()">
+                    <i class="bi bi-arrow-clockwise me-1"></i> Refresh
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="adminDailyReportContainer"></div>
+          <div id="adminMonthlyReportContainer" class="d-none"></div>
         </div>
 
         <!-- TAB: LIBRARIANS -->
@@ -392,11 +447,77 @@
     </div>
   </div>
 
+  <!-- ADMIN STUDY LOG MODAL -->
+  <div class="modal fade" id="adminStudyLogModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold"><i class="bi bi-journal-plus text-primary me-2"></i>Record Student Study, Homework &amp; Test Marks</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="adminStudyLogForm" onsubmit="submitAdminStudyLog(event)">
+          <div class="modal-body row g-3">
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Study Date *</label>
+              <input type="date" id="adminSlogDate" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Subject *</label>
+              <input type="text" id="adminSlogSubject" class="form-control" placeholder="e.g. Java, DBMS, HTML/CSS" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Study Time (Hours) *</label>
+              <input type="number" id="adminSlogHours" class="form-control" step="0.25" min="0.25" max="24" placeholder="e.g. 2" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Homework Assigned</label>
+              <input type="number" id="adminSlogHwAssigned" class="form-control" min="0" value="1">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Homework Completed</label>
+              <input type="number" id="adminSlogHwCompleted" class="form-control" min="0" value="1">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Daily Performance</label>
+              <select id="adminSlogRating" class="form-select">
+                <option value="Excellent">Excellent</option>
+                <option value="Good" selected>Good</option>
+                <option value="Average">Average</option>
+                <option value="Needs Attention">Needs Attention</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Test / Quiz Name (Optional)</label>
+              <input type="text" id="adminSlogTestName" class="form-control" placeholder="e.g. Java Assessment">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Marks Obtained</label>
+              <input type="number" id="adminSlogMarksObtained" class="form-control" step="0.5" min="0" placeholder="e.g. 45">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Maximum Marks</label>
+              <input type="number" id="adminSlogMaxMarks" class="form-control" step="0.5" min="1" placeholder="e.g. 50">
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Remarks</label>
+              <input type="text" id="adminSlogRemarks" class="form-control" placeholder="Optional faculty remarks">
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" id="adminSlogSubmitBtn" class="btn btn-primary">Save Entry</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/auth.js"></script>
   <script src="assets/js/components.js"></script>
+  <script src="assets/js/student-reports.js"></script>
   <script>
     if (!AuthGuard.checkAccess(['ROLE_ADMIN'])) {
       // Stopped by guard
@@ -418,6 +539,7 @@
         books: 'Book Inventory Management',
         categories: 'Book Categories Catalog',
         students: 'Enrolled Student Records',
+        'student-reports': 'Student Daily & Monthly Reports',
         librarians: 'Librarian Staff Management',
         payments: 'Financial Ledger & Receipts',
         logs: 'Audit & System Security Logs',
@@ -429,6 +551,7 @@
       if (tabName === 'books') loadAdminBooks();
       if (tabName === 'categories') loadAdminCategories();
       if (tabName === 'students') loadAdminStudents();
+      if (tabName === 'student-reports') initAdminStudentReports();
       if (tabName === 'librarians') loadAdminLibrarians();
       if (tabName === 'payments') loadAdminPayments();
       if (tabName === 'logs') loadAdminLogs();
@@ -704,6 +827,9 @@
             <td><span class="badge ${s.membershipStatus === 'ACTIVE' ? 'bg-success' : 'bg-warning text-dark'}">${s.membershipStatus}</span></td>
             <td><span class="badge ${s.active ? 'bg-success' : 'bg-danger'}">${s.active ? 'Active' : 'Disabled'}</span></td>
             <td>
+              <button class="btn btn-sm btn-outline-primary me-1" onclick="openAdminStudentReport(${s.id})" title="Daily & Monthly Reports">
+                <i class="bi bi-clipboard2-data"></i> Report
+              </button>
               <button class="btn btn-sm ${s.active ? 'btn-outline-danger' : 'btn-outline-success'}" onclick="toggleUser(${s.userId}, ${!s.active})">
                 ${s.active ? 'Disable' : 'Enable'}
               </button>
@@ -912,6 +1038,153 @@
       try {
         await API.put(`/admin/settings/${key}`, { value: val });
         Toast.show(`Setting ${key} updated to ${val}`);
+      } catch (err) {
+        Toast.show(err.message, 'danger');
+      }
+    }
+
+    let adminReportMode = 'daily';
+
+    function openAdminStudentReport(studentId) {
+      window._pendingReportStudentId = studentId;
+      showTab('student-reports');
+    }
+
+    async function initAdminStudentReports() {
+      const dInp = document.getElementById('adminDailyDate');
+      const mSel = document.getElementById('adminMonthlyMonth');
+      const yInp = document.getElementById('adminMonthlyYear');
+      const now = new Date();
+      if (!dInp.value) dInp.value = now.toISOString().slice(0, 10);
+      if (!mSel.options.length) StudentReportsUI.populateMonthSelect(mSel, now.getMonth() + 1);
+      if (!yInp.value) yInp.value = now.getFullYear();
+
+      const sel = document.getElementById('adminRepStudentId');
+      if (!sel.options.length) {
+        try {
+          const students = await API.get('/librarian/students');
+          if (!students.length) {
+            sel.innerHTML = '<option value="">No students enrolled</option>';
+            return;
+          }
+          sel.innerHTML = students.map(s => `<option value="${s.id}">${StudentReportsUI.escapeHtml(s.fullName)} (${StudentReportsUI.escapeHtml(s.studentCode)})</option>`).join('');
+        } catch (err) {
+          Toast.show('Failed to load students: ' + err.message, 'danger');
+          return;
+        }
+      }
+      if (window._pendingReportStudentId) {
+        sel.value = String(window._pendingReportStudentId);
+        window._pendingReportStudentId = null;
+      }
+      loadAdminSelectedStudentReport();
+    }
+
+    function switchAdminReportMode(mode) {
+      adminReportMode = mode;
+      const isDaily = mode === 'daily';
+      document.getElementById('adminBtnDailyMode').className = `btn btn-sm ${isDaily ? 'btn-primary' : 'btn-outline-primary'}`;
+      document.getElementById('adminBtnMonthlyMode').className = `btn btn-sm ${!isDaily ? 'btn-primary' : 'btn-outline-primary'}`;
+      document.getElementById('adminDailyPickerWrap').classList.toggle('d-none', !isDaily);
+      document.getElementById('adminMonthlyPickerWrap').classList.toggle('d-none', isDaily);
+      document.getElementById('adminDailyReportContainer').classList.toggle('d-none', !isDaily);
+      document.getElementById('adminMonthlyReportContainer').classList.toggle('d-none', isDaily);
+      loadAdminSelectedStudentReport();
+    }
+
+    async function loadAdminSelectedStudentReport() {
+      const studentId = document.getElementById('adminRepStudentId').value;
+      if (!studentId) return;
+      if (adminReportMode === 'daily') {
+        const container = document.getElementById('adminDailyReportContainer');
+        const dateVal = document.getElementById('adminDailyDate').value || new Date().toISOString().slice(0, 10);
+        container.innerHTML = '<div class="text-center py-4 text-muted">Loading student daily report...</div>';
+        try {
+          const data = await API.get(`/admin/students/${studentId}/reports/daily?date=${encodeURIComponent(dateVal)}`);
+          StudentReportsUI.renderDailyReport(container, data, { deleteHandlerName: 'deleteAdminStudyLog' });
+        } catch (err) {
+          container.innerHTML = `<div class="alert alert-danger">${err.message}</div>`;
+        }
+      } else {
+        const container = document.getElementById('adminMonthlyReportContainer');
+        const month = document.getElementById('adminMonthlyMonth').value;
+        const year = document.getElementById('adminMonthlyYear').value;
+        container.innerHTML = '<div class="text-center py-4 text-muted">Loading student monthly report...</div>';
+        try {
+          const data = await API.get(`/admin/students/${studentId}/reports/monthly?year=${encodeURIComponent(year)}&month=${encodeURIComponent(month)}`);
+          StudentReportsUI.renderMonthlyReport(container, data);
+        } catch (err) {
+          container.innerHTML = `<div class="alert alert-danger">${err.message}</div>`;
+        }
+      }
+    }
+
+    function openAdminStudyLogModal() {
+      const studentId = document.getElementById('adminRepStudentId').value;
+      if (!studentId) {
+        Toast.show('Please select a student first.', 'warning');
+        return;
+      }
+      document.getElementById('adminStudyLogForm').reset();
+      document.getElementById('adminSlogDate').value = document.getElementById('adminDailyDate').value || new Date().toISOString().slice(0, 10);
+      document.getElementById('adminSlogHwAssigned').value = 1;
+      document.getElementById('adminSlogHwCompleted').value = 1;
+      new bootstrap.Modal(document.getElementById('adminStudyLogModal')).show();
+    }
+
+    async function submitAdminStudyLog(e) {
+      e.preventDefault();
+      const studentId = document.getElementById('adminRepStudentId').value;
+      const btn = document.getElementById('adminSlogSubmitBtn');
+      const mObt = document.getElementById('adminSlogMarksObtained').value;
+      const mMax = document.getElementById('adminSlogMaxMarks').value;
+      const payload = {
+        studyDate: document.getElementById('adminSlogDate').value,
+        subjectName: document.getElementById('adminSlogSubject').value.trim(),
+        studyHours: parseFloat(document.getElementById('adminSlogHours').value),
+        homeworkAssigned: parseInt(document.getElementById('adminSlogHwAssigned').value || '0', 10),
+        homeworkCompleted: parseInt(document.getElementById('adminSlogHwCompleted').value || '0', 10),
+        testName: document.getElementById('adminSlogTestName').value.trim() || null,
+        testMarksObtained: mObt !== '' ? parseFloat(mObt) : null,
+        testMaxMarks: mMax !== '' ? parseFloat(mMax) : null,
+        performanceRating: document.getElementById('adminSlogRating').value,
+        remarks: document.getElementById('adminSlogRemarks').value.trim() || null
+      };
+      await UIHelpers.withButtonLoading(btn, 'Saving...', async () => {
+        try {
+          await API.post(`/admin/students/${studentId}/study-logs`, payload);
+          Toast.show('Study log recorded for student.', 'success');
+          bootstrap.Modal.getInstance(document.getElementById('adminStudyLogModal')).hide();
+          document.getElementById('adminDailyDate').value = payload.studyDate;
+          loadAdminSelectedStudentReport();
+        } catch (err) {
+          Toast.show(err.message, 'danger');
+        }
+      });
+    }
+
+    async function markAdminStudentPresent() {
+      const studentId = document.getElementById('adminRepStudentId').value;
+      const dateVal = document.getElementById('adminDailyDate').value || new Date().toISOString().slice(0, 10);
+      if (!studentId) return;
+      try {
+        await API.post(`/admin/students/${studentId}/attendance`, {
+          attendanceDate: dateVal,
+          remarks: 'Marked Present by Admin'
+        });
+        Toast.show(`Marked student Present for ${dateVal}`, 'success');
+        loadAdminSelectedStudentReport();
+      } catch (err) {
+        Toast.show(err.message, 'danger');
+      }
+    }
+
+    async function deleteAdminStudyLog(id) {
+      if (!confirm('Delete this study log entry?')) return;
+      try {
+        await API.delete(`/admin/study-logs/${id}`);
+        Toast.show('Study log deleted.', 'info');
+        loadAdminSelectedStudentReport();
       } catch (err) {
         Toast.show(err.message, 'danger');
       }

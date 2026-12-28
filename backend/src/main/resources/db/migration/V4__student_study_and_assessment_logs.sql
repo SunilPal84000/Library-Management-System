@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS `student_study_logs` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `student_id` BIGINT NOT NULL,
+    `study_date` DATE NOT NULL,
+    `subject_name` VARCHAR(120) NOT NULL,
+    `study_hours` DECIMAL(5,2) NOT NULL,
+    `homework_assigned` INT NOT NULL DEFAULT 0,
+    `homework_completed` INT NOT NULL DEFAULT 0,
+    `test_name` VARCHAR(150) DEFAULT NULL,
+    `test_marks_obtained` DECIMAL(6,2) DEFAULT NULL,
+    `test_max_marks` DECIMAL(6,2) DEFAULT NULL,
+    `performance_rating` VARCHAR(40) NOT NULL DEFAULT 'Good',
+    `remarks` VARCHAR(500) DEFAULT NULL,
+    `recorded_by_user_id` BIGINT DEFAULT NULL,
+    `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (`id`),
+    KEY `idx_study_logs_student_date` (`student_id`, `study_date`),
+    KEY `idx_study_logs_date` (`study_date`),
+    CONSTRAINT `fk_study_log_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_study_log_recorder` FOREIGN KEY (`recorded_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
