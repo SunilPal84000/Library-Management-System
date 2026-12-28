@@ -53,6 +53,8 @@ public class IssueReturnDtos {
             String studentName,
             LocalDate issueDate,
             LocalDate dueDate,
+            LocalDate reissueDate,
+            int reissueCount,
             IssueStatus status,
             long overdueDays,
             BigDecimal estimatedFine,

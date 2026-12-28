@@ -35,6 +35,12 @@ public class BookIssue {
     @Column(name = "due_date")
     private LocalDate dueDate;
 
+    @Column(name = "reissue_date")
+    private LocalDate reissueDate;
+
+    @Column(name = "reissue_count", nullable = false)
+    private int reissueCount = 0;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private IssueStatus status = IssueStatus.REQUESTED;
@@ -67,6 +73,12 @@ public class BookIssue {
 
     public LocalDate getDueDate() { return dueDate; }
     public void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
+
+    public LocalDate getReissueDate() { return reissueDate; }
+    public void setReissueDate(LocalDate reissueDate) { this.reissueDate = reissueDate; }
+
+    public int getReissueCount() { return reissueCount; }
+    public void setReissueCount(int reissueCount) { this.reissueCount = reissueCount; }
 
     public IssueStatus getStatus() { return status; }
     public void setStatus(IssueStatus status) { this.status = status; }

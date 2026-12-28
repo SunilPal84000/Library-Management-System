@@ -206,4 +206,44 @@ class IssueReturnServiceTest {
         verify(bookRepository, never()).save(book);
         verify(fineRepository, times(2)).save(any(Fine.class));
     }
+
+    @Test
+    @DisplayName("Should reissue active book for student, record reissue date, and extend due date")
+    void testReissueBookForStudent_Success() {
+        activeIssue.setDueDate(LocalDate.now().plusDays(5));
+        activeIssue.setReissueCount(0);
+
+        when(issueRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(activeIssue));
+        when(issueRepository.save(any(BookIssue.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        IssueReturnDtos.BookIssueResponse response = issueReturnService.reissueBookForStudent(100L, 10L);
+
+        assertEquals(LocalDate.now(), response.reissueDate());
+        assertEquals(1, response.reissueCount());
+        assertEquals(LocalDate.now().plusDays(5 + 14), response.dueDate());
+        verify(issueRepository, times(1)).save(activeIssue);
+    }
+
+    @Test
+    @DisplayName("Should reject student reissue when maximum reissue limit (2) is reached")
+    void testReissueBookForStudent_MaxLimitReached_ThrowsException() {
+        activeIssue.setDueDate(LocalDate.now().plusDays(7));
+        activeIssue.setReissueCount(2);
+
+        when(issueRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(activeIssue));
+
+        assertThrows(BadRequestException.class, () -> issueReturnService.reissueBookForStudent(100L, 10L));
+        verify(issueRepository, never()).save(any(BookIssue.class));
+    }
+
+    @Test
+    @DisplayName("Should reject student reissue when book loan is already overdue")
+    void testReissueBookForStudent_Overdue_ThrowsException() {
+        activeIssue.setDueDate(LocalDate.now().minusDays(2));
+
+        when(issueRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(activeIssue));
+
+        assertThrows(BadRequestException.class, () -> issueReturnService.reissueBookForStudent(100L, 10L));
+        verify(issueRepository, never()).save(any(BookIssue.class));
+    }
 }

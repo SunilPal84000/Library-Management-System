@@ -471,4 +471,97 @@ class LibraryApiIntegrationTest {
                 .andExpect(jsonPath("$.status").value("SUCCESS"))
                 .andExpect(jsonPath("$.receiptNumber").isNotEmpty());
     }
+
+    @Test
+    @Order(6)
+    @DisplayName("6. Student Book Reissue & Library Attendance (Check-In, Check-Out & Date Range Filter)")
+    void testStudentReissueAndAttendanceLifecycle() throws Exception {
+        String libToken = loginAndGetToken("librarian@library.edu", "Librarian@2026!");
+        String stuToken = loginAndGetToken("student@library.edu", "Student@2026!");
+        String stu2Token = loginAndGetToken("priya.nair@student.edu", "Password@123");
+
+        // Fetch student profile & first book
+        MvcResult profRes = mockMvc.perform(get("/api/student/profile")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        long studentId = objectMapper.readTree(profRes.getResponse().getContentAsString()).get("id").asLong();
+
+        MvcResult booksRes = mockMvc.perform(get("/api/public/books")).andExpect(status().isOk()).andReturn();
+        long bookId = objectMapper.readTree(booksRes.getResponse().getContentAsString()).get(0).get("id").asLong();
+
+        // Issue book -> 201
+        MvcResult issueRes = mockMvc.perform(post("/api/librarian/issues")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bookId\":" + bookId + ",\"studentId\":" + studentId + ",\"remarks\":\"Reissue E2E test\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reissueCount").value(0))
+                .andReturn();
+        long issueId = objectMapper.readTree(issueRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Cross-student reissue must be rejected
+        mockMvc.perform(post("/api/student/issues/" + issueId + "/reissue")
+                        .header("Authorization", "Bearer " + stu2Token))
+                .andExpect(status().isBadRequest());
+
+        // Student reissues #1 and #2 -> 200; #3 -> 400 (max limit 2)
+        mockMvc.perform(post("/api/student/issues/" + issueId + "/reissue")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reissueCount").value(1))
+                .andExpect(jsonPath("$.reissueDate").isNotEmpty());
+
+        mockMvc.perform(post("/api/student/issues/" + issueId + "/reissue")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reissueCount").value(2));
+
+        mockMvc.perform(post("/api/student/issues/" + issueId + "/reissue")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isBadRequest());
+
+        // Return book to keep stock clean
+        mockMvc.perform(post("/api/librarian/returns")
+                        .header("Authorization", "Bearer " + libToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"issueId\":" + issueId + ",\"conditionStatus\":\"GOOD\"}"))
+                .andExpect(status().isOk());
+
+        // Student Attendance: Check-In -> Duplicate blocked -> Check-Out -> Date range filter
+        mockMvc.perform(post("/api/student/attendance/check-in")
+                        .header("Authorization", "Bearer " + stuToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"remarks\":\"Morning study\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PRESENT"))
+                .andExpect(jsonPath("$.checkInTime").isNotEmpty());
+
+        mockMvc.perform(post("/api/student/attendance/check-in")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/student/attendance/check-out")
+                        .header("Authorization", "Bearer " + stuToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"remarks\":\"Done for the day\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.checkOutTime").isNotEmpty());
+
+        String today = java.time.LocalDate.now().toString();
+        mockMvc.perform(get("/api/student/attendance?from=" + today + "&to=" + today)
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(1))));
+
+        mockMvc.perform(get("/api/student/attendance?from=2026-12-31&to=2026-01-01")
+                        .header("Authorization", "Bearer " + stuToken))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/librarian/attendance?from=" + today + "&to=" + today)
+                        .header("Authorization", "Bearer " + libToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(1))));
+    }
 }

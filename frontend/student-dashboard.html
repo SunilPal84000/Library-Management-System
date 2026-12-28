@@ -23,9 +23,10 @@
       <ul class="sidebar-menu">
         <li><a href="#" class="active" onclick="showTab('dashboard')"><i class="bi bi-grid-1x2"></i> My Dashboard</a></li>
         <li><a href="#" onclick="showTab('catalog')"><i class="bi bi-search"></i> Search & Borrow Books</a></li>
-        <li><a href="#" onclick="showTab('mybooks')"><i class="bi bi-book"></i> My Active Books</a></li>
-        <li><a href="#" onclick="showTab('fines')"><i class="bi bi-receipt"></i> Fines & Dues</a></li>
-        <li><a href="#" onclick="showTab('receipts')"><i class="bi bi-file-earmark-pdf"></i> Download Receipts</a></li>
+        <li><a href="#" onclick="showTab('mybooks')"><i class="bi bi-book"></i> My Books &amp; Reissue</a></li>
+        <li><a href="#" onclick="showTab('attendance')"><i class="bi bi-calendar-check"></i> Library Attendance</a></li>
+        <li><a href="#" onclick="showTab('fines')"><i class="bi bi-receipt"></i> Fines &amp; Payments</a></li>
+        <li><a href="#" onclick="showTab('receipts')"><i class="bi bi-file-earmark-pdf"></i> Receipts &amp; Print</a></li>
         <li><a href="#" onclick="showTab('profile')"><i class="bi bi-person"></i> My Profile</a></li>
         <li class="sidebar-section-label">Quick Links</li>
         <li><a href="receipts.html"><i class="bi bi-receipt-cutoff"></i> Receipts Portal</a></li>
@@ -87,7 +88,7 @@
             <div class="card-header"><span>Currently Borrowed Books</span></div>
             <div class="table-responsive">
               <table class="table table-custom table-hover align-middle mb-0">
-                <thead><tr><th>Book Title</th><th>ISBN</th><th>Issue Date</th><th>Due Date</th><th>Status</th><th>Accrued Fine</th></tr></thead>
+                <thead><tr><th>Book Title</th><th>Issue Date</th><th>Reissue Date</th><th>Due Date</th><th>Status</th><th>Fine</th><th>Action</th></tr></thead>
                 <tbody id="stu-loans-body"></tbody>
               </table>
             </div>
@@ -114,11 +115,57 @@
         <!-- TAB: MY BOOKS -->
         <div id="tab-mybooks" class="tab-pane d-none">
           <div class="card card-custom">
-            <div class="card-header"><span>Complete Circulation History</span></div>
+            <div class="card-header"><span>Complete Issue, Reissue &amp; Return History</span></div>
             <div class="table-responsive">
               <table class="table table-custom table-hover align-middle mb-0">
-                <thead><tr><th>Book Title</th><th>Issue Date</th><th>Due Date</th><th>Status</th><th>Remarks</th></tr></thead>
+                <thead><tr><th>Book Title</th><th>Issue Date</th><th>Reissue Date</th><th>Due Date</th><th>Status</th><th>Remarks</th><th>Action</th></tr></thead>
                 <tbody id="stu-history-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: ATTENDANCE -->
+        <div id="tab-attendance" class="tab-pane d-none">
+          <div class="card card-custom mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <span>Library Daily Attendance (Check-In / Check-Out)</span>
+              <span class="badge bg-secondary" id="attCurrentBadge">Checking status...</span>
+            </div>
+            <div class="p-4">
+              <div class="row g-3 align-items-end">
+                <div class="col-md-5">
+                  <label class="form-label small fw-semibold">Visit Remarks (Optional)</label>
+                  <input type="text" id="attRemarks" class="form-control" placeholder="e.g. Reading Room / Exam Prep">
+                </div>
+                <div class="col-md-7 d-flex gap-2 flex-wrap">
+                  <button type="button" id="attCheckInBtn" class="btn btn-success" onclick="markStudentCheckIn()">
+                    <i class="bi bi-box-arrow-in-right me-1"></i> Mark Check-In (Aana)
+                  </button>
+                  <button type="button" id="attCheckOutBtn" class="btn btn-danger" onclick="markStudentCheckOut()">
+                    <i class="bi bi-box-arrow-right me-1"></i> Mark Check-Out (Jaana)
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card card-custom">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <span>Attendance History (Starting &amp; Ending Date Filter)</span>
+              <div class="d-flex gap-2 flex-wrap align-items-center">
+                <label class="small text-muted mb-0">From:</label>
+                <input type="date" id="attFromDate" class="form-control form-control-sm" style="width:auto;">
+                <label class="small text-muted mb-0">To:</label>
+                <input type="date" id="attToDate" class="form-control form-control-sm" style="width:auto;">
+                <button class="btn btn-sm btn-primary" onclick="loadStudentAttendance()">Filter</button>
+                <button class="btn btn-sm btn-outline-secondary" onclick="resetAttendanceFilter()">Reset</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-custom table-hover align-middle mb-0">
+                <thead><tr><th>Date</th><th>Check-In Time (Aana)</th><th>Check-Out Time (Jaana)</th><th>Duration</th><th>Status</th><th>Remarks</th></tr></thead>
+                <tbody id="stu-attendance-body"></tbody>
               </table>
             </div>
           </div>
@@ -155,10 +202,10 @@
         <!-- TAB: RECEIPTS -->
         <div id="tab-receipts" class="tab-pane d-none">
           <div class="card card-custom">
-            <div class="card-header"><span>Official Payment Receipts</span></div>
+            <div class="card-header"><span>Official Payment Receipts (Print &amp; PDF)</span></div>
             <div class="table-responsive">
               <table class="table table-custom table-hover align-middle mb-0">
-                <thead><tr><th>Receipt Number</th><th>Purpose</th><th>Amount</th><th>Method</th><th>Issued Date</th><th>PDF Document</th></tr></thead>
+                <thead><tr><th>Receipt Number</th><th>Purpose</th><th>Amount</th><th>Method</th><th>Issued Date</th><th>Print / PDF</th></tr></thead>
                 <tbody id="stu-receipts-body"></tbody>
               </table>
             </div>
@@ -188,6 +235,23 @@
 
       </div>
     </main>
+  </div>
+
+  <!-- Printable Receipt Modal -->
+  <div class="modal fade" id="stuPrintReceiptModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header d-print-none">
+          <h5 class="modal-title fw-bold"><i class="bi bi-printer text-primary me-2"></i>Print Payment Receipt</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-4 printable-receipt-area" id="stuPrintReceiptArea"></div>
+        <div class="modal-footer d-print-none">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-primary" onclick="window.print()"><i class="bi bi-printer me-1"></i> Print Receipt</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- UPI QR Payment Modal -->
@@ -259,6 +323,7 @@
       if (name === 'dashboard') loadStudentDashboard();
       if (name === 'catalog') searchStudentBooks();
       if (name === 'mybooks') loadStudentBooksHistory();
+      if (name === 'attendance') loadStudentAttendance();
       if (name === 'fines') loadStudentFines();
       if (name === 'receipts') loadStudentReceipts();
       if (name === 'profile') loadStudentProfile();
@@ -276,18 +341,26 @@
         const tbody = document.getElementById('stu-loans-body');
         const activeLoans = (stats.myBooks || []).filter(b => b.status === 'ISSUED' || b.status === 'OVERDUE');
         if (activeLoans.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">You have no active book loans.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">You have no active book loans.</td></tr>';
         } else {
-          tbody.innerHTML = activeLoans.map(l => `
+          tbody.innerHTML = activeLoans.map(l => {
+            const canReissue = l.status === 'ISSUED' && l.overdueDays === 0 && (l.reissueCount || 0) < 2;
+            return `
             <tr>
-              <td><strong>${l.bookTitle}</strong></td>
-              <td><code>${l.bookIsbn}</code></td>
-              <td>${new Date(l.issueDate).toLocaleDateString()}</td>
-              <td>${new Date(l.dueDate).toLocaleDateString()}</td>
+              <td><strong>${l.bookTitle}</strong><br><small class="text-muted"><code>${l.bookIsbn}</code></small></td>
+              <td>${l.issueDate ? new Date(l.issueDate).toLocaleDateString() : '-'}</td>
+              <td>${l.reissueDate ? `${new Date(l.reissueDate).toLocaleDateString()} <span class="badge bg-info text-dark">#${l.reissueCount}</span>` : '-'}</td>
+              <td>${l.dueDate ? new Date(l.dueDate).toLocaleDateString() : '-'}</td>
               <td><span class="badge ${l.overdueDays > 0 ? 'bg-danger' : 'bg-primary'}">${l.overdueDays > 0 ? `${l.overdueDays}d OVERDUE` : 'BORROWED'}</span></td>
               <td class="text-danger fw-bold">${l.estimatedFine > 0 ? `₹ ${l.estimatedFine.toFixed(2)}` : '₹ 0.00'}</td>
+              <td>
+                ${canReissue
+                  ? `<button class="btn btn-sm btn-outline-primary" onclick="reissueStudentBook(${l.id})"><i class="bi bi-arrow-clockwise"></i> Reissue</button>`
+                  : '-'}
+              </td>
             </tr>
-          `).join('');
+          `;
+          }).join('');
         }
       } catch (err) {
         Toast.show(err.message, 'danger');
@@ -333,18 +406,117 @@
       const tbody = document.getElementById('stu-history-body');
       try {
         const books = await API.get('/student/my-books');
-        tbody.innerHTML = books.map(b => `
+        if (!books.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No borrowing history found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = books.map(b => {
+          const canReissue = b.status === 'ISSUED' && b.overdueDays === 0 && (b.reissueCount || 0) < 2;
+          return `
           <tr>
             <td><strong>${b.bookTitle}</strong></td>
             <td>${b.issueDate ? new Date(b.issueDate).toLocaleDateString() : '-'}</td>
+            <td>${b.reissueDate ? `${new Date(b.reissueDate).toLocaleDateString()} <small class="text-muted">(#${b.reissueCount})</small>` : '-'}</td>
             <td>${b.dueDate ? new Date(b.dueDate).toLocaleDateString() : '-'}</td>
-            <td><span class="badge bg-secondary">${b.status}</span></td>
-            <td>${b.remarks || '-'}</td>
+            <td><span class="badge ${b.status === 'RETURNED' ? 'bg-success' : (b.status === 'ISSUED' ? 'bg-primary' : 'bg-secondary')}">${b.status}</span></td>
+            <td class="small">${b.remarks || '-'}</td>
+            <td>
+              ${canReissue
+                ? `<button class="btn btn-sm btn-outline-primary" onclick="reissueStudentBook(${b.id})"><i class="bi bi-arrow-clockwise"></i> Reissue</button>`
+                : '-'}
+            </td>
+          </tr>
+        `;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="7" class="text-danger text-center">${err.message}</td></tr>`;
+      }
+    }
+
+    async function reissueStudentBook(issueId) {
+      if (!confirm('Reissue / extend due date for this book?')) return;
+      try {
+        const res = await API.post(`/student/issues/${issueId}/reissue`, {});
+        Toast.show(`Book reissued! New Due Date: ${new Date(res.dueDate).toLocaleDateString()}`, 'success');
+        loadStudentDashboard();
+        loadStudentBooksHistory();
+      } catch (err) {
+        Toast.show(err.message, 'danger');
+      }
+    }
+
+    function resetAttendanceFilter() {
+      document.getElementById('attFromDate').value = '';
+      document.getElementById('attToDate').value = '';
+      loadStudentAttendance();
+    }
+
+    async function loadStudentAttendance() {
+      const tbody = document.getElementById('stu-attendance-body');
+      const badge = document.getElementById('attCurrentBadge');
+      const fromVal = document.getElementById('attFromDate').value;
+      const toVal = document.getElementById('attToDate').value;
+      const params = new URLSearchParams();
+      if (fromVal) params.append('from', fromVal);
+      if (toVal) params.append('to', toVal);
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      try {
+        const logs = await API.get(`/student/attendance${qs}`);
+        const hasOpen = logs.some(l => l.status === 'PRESENT' && !l.checkOutTime);
+        if (hasOpen) {
+          badge.className = 'badge bg-success';
+          badge.textContent = 'Currently Checked In (PRESENT)';
+        } else {
+          badge.className = 'badge bg-secondary';
+          badge.textContent = 'Not Checked In';
+        }
+        if (!logs.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No attendance records found for selected dates.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = logs.map(a => `
+          <tr>
+            <td><strong>${new Date(a.attendanceDate).toLocaleDateString()}</strong></td>
+            <td>${new Date(a.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+            <td>${a.checkOutTime ? new Date(a.checkOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '<span class="text-warning fw-semibold">Inside Library</span>'}</td>
+            <td>${a.durationMinutes !== null ? `${a.durationMinutes} min` : '-'}</td>
+            <td><span class="badge ${a.status === 'COMPLETED' ? 'bg-success' : 'bg-primary'}">${a.status}</span></td>
+            <td class="small text-muted">${a.remarks || '-'}</td>
           </tr>
         `).join('');
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="5" class="text-danger text-center">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="text-danger text-center">${err.message}</td></tr>`;
       }
+    }
+
+    async function markStudentCheckIn() {
+      const btn = document.getElementById('attCheckInBtn');
+      const remarks = document.getElementById('attRemarks').value.trim() || null;
+      await UIHelpers.withButtonLoading(btn, 'Checking In...', async () => {
+        try {
+          await API.post('/student/attendance/check-in', { remarks });
+          Toast.show('Checked In (Aane ka time recorded)!', 'success');
+          document.getElementById('attRemarks').value = '';
+          loadStudentAttendance();
+        } catch (err) {
+          Toast.show(err.message, 'danger');
+        }
+      });
+    }
+
+    async function markStudentCheckOut() {
+      const btn = document.getElementById('attCheckOutBtn');
+      const remarks = document.getElementById('attRemarks').value.trim() || null;
+      await UIHelpers.withButtonLoading(btn, 'Checking Out...', async () => {
+        try {
+          await API.post('/student/attendance/check-out', { remarks });
+          Toast.show('Checked Out (Jaane ka time recorded)!', 'info');
+          document.getElementById('attRemarks').value = '';
+          loadStudentAttendance();
+        } catch (err) {
+          Toast.show(err.message, 'danger');
+        }
+      });
     }
 
     let upiConfigCache = null;
@@ -481,14 +653,17 @@
       });
     }
 
+    let cachedStudentReceipts = [];
+
     async function loadStudentReceipts() {
       const tbody = document.getElementById('stu-receipts-body');
       try {
         const receipts = await API.get('/student/my-receipts');
+        cachedStudentReceipts = receipts;
         if (receipts.length === 0) {
           tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No receipts issued yet.</td></tr>';
         } else {
-          tbody.innerHTML = receipts.map(r => `
+          tbody.innerHTML = receipts.map((r, idx) => `
             <tr>
               <td><code>${r.receiptNumber}</code></td>
               <td>${r.paymentType}</td>
@@ -496,8 +671,11 @@
               <td>${r.paymentMethod}</td>
               <td>${new Date(r.issuedDate).toLocaleDateString()}</td>
               <td>
+                <button class="btn btn-sm btn-outline-secondary me-1" onclick="openStuPrintModal(${idx})">
+                  <i class="bi bi-printer"></i> Print
+                </button>
                 <button class="btn btn-sm btn-outline-success" onclick="downloadPdf(${r.id}, '${r.receiptNumber}')">
-                  <i class="bi bi-download me-1"></i> Download PDF
+                  <i class="bi bi-download me-1"></i> PDF
                 </button>
               </td>
             </tr>
@@ -506,6 +684,37 @@
       } catch (err) {
         tbody.innerHTML = `<tr><td colspan="6" class="text-danger text-center">${err.message}</td></tr>`;
       }
+    }
+
+    function openStuPrintModal(idx) {
+      const r = cachedStudentReceipts[idx];
+      if (!r) return;
+      document.getElementById('stuPrintReceiptArea').innerHTML = `
+        <div class="border rounded p-4 bg-white">
+          <div class="text-center border-bottom pb-3 mb-3">
+            <h4 class="fw-bold text-primary mb-1">Apex Central Academic Library</h4>
+            <div class="text-muted small">OFFICIAL PAYMENT RECEIPT</div>
+          </div>
+          <div class="row g-2 mb-3 small">
+            <div class="col-6"><strong>Receipt Number:</strong> ${r.receiptNumber}</div>
+            <div class="col-6 text-end"><strong>Issued Date:</strong> ${new Date(r.issuedDate).toLocaleString()}</div>
+            <div class="col-6"><strong>Payment ID:</strong> ${r.paymentUuid || '-'}</div>
+            <div class="col-6 text-end"><strong>Status:</strong> <span class="badge bg-success">PAID (VERIFIED)</span></div>
+          </div>
+          <div class="border rounded p-3 bg-light mb-3 small">
+            <div><strong>Student Name:</strong> ${r.studentName} (${r.studentCode})</div>
+            <div><strong>Email:</strong> ${r.studentEmail || '-'}</div>
+          </div>
+          <table class="table table-bordered mb-3 small">
+            <tr><th>Payment Purpose</th><td>${r.paymentType}</td></tr>
+            <tr><th>Payment Method</th><td>${r.paymentMethod}</td></tr>
+            <tr><th>Payment Date</th><td>${r.paymentDate ? new Date(r.paymentDate).toLocaleString() : new Date(r.issuedDate).toLocaleString()}</td></tr>
+            <tr class="table-success"><th>Total Amount Paid</th><td class="fw-bold fs-6">₹ ${parseFloat(r.amount).toFixed(2)}</td></tr>
+          </table>
+          <div class="text-center text-muted small mt-4">Digitally verified official library receipt.</div>
+        </div>
+      `;
+      new bootstrap.Modal(document.getElementById('stuPrintReceiptModal')).show();
     }
 
     async function downloadPdf(receiptId, receiptNum) {

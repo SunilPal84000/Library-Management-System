@@ -224,6 +224,39 @@ public class IssueReturnService {
         return toIssueResponse(issueRepository.save(issue));
     }
 
+    @Transactional
+    public IssueReturnDtos.BookIssueResponse reissueBookForStudent(Long issueId, Long studentUserId) {
+        BookIssue issue = issueRepository.findByIdForUpdate(issueId)
+                .orElseThrow(() -> new ResourceNotFoundException("Book issue record not found: " + issueId));
+
+        if (!issue.getStudent().getUser().getId().equals(studentUserId)) {
+            throw new BadRequestException("You can only reissue books borrowed under your own account.");
+        }
+        if (!issue.getStudent().getUser().isActive() || issue.getStudent().getMembershipStatus() != MembershipStatus.ACTIVE) {
+            throw new BadRequestException("Active membership is required to reissue a book.");
+        }
+        if (issue.getStatus() != IssueStatus.ISSUED) {
+            throw new BadRequestException("Only currently ISSUED books can be reissued (status: " + issue.getStatus() + ").");
+        }
+        if (issue.getDueDate() != null && LocalDate.now().isAfter(issue.getDueDate())) {
+            throw new BadRequestException("Overdue books cannot be reissued online. Please return and settle fines at the counter.");
+        }
+        if (issue.getReissueCount() >= 2) {
+            throw new BadRequestException("Maximum reissue limit (2) reached for this book loan.");
+        }
+
+        LocalDate today = LocalDate.now();
+        LocalDate baseDue = issue.getDueDate() != null && issue.getDueDate().isAfter(today)
+                ? issue.getDueDate() : today;
+        issue.setReissueDate(today);
+        issue.setReissueCount(issue.getReissueCount() + 1);
+        issue.setDueDate(baseDue.plusDays(getEffectiveDefaultIssueDays()));
+        String prefix = issue.getRemarks() != null && !issue.getRemarks().isBlank() ? issue.getRemarks() + " | " : "";
+        issue.setRemarks(prefix + "Reissued on " + today + " (#" + issue.getReissueCount() + ")");
+
+        return toIssueResponse(issueRepository.save(issue));
+    }
+
     // ─── Return Book (Staff) ─────────────────────────────────────────
 
     @Transactional
@@ -381,8 +414,8 @@ public class IssueReturnService {
         return new IssueReturnDtos.BookIssueResponse(
                 i.getId(), i.getBook().getId(), i.getBook().getTitle(), i.getBook().getIsbn(),
                 i.getStudent().getId(), i.getStudent().getStudentCode(), i.getStudent().getUser().getFullName(),
-                i.getIssueDate(), i.getDueDate(), i.getStatus(), overdueDays, estimatedFine,
-                i.getRemarks(), i.getCreatedAt()
+                i.getIssueDate(), i.getDueDate(), i.getReissueDate(), i.getReissueCount(),
+                i.getStatus(), overdueDays, estimatedFine, i.getRemarks(), i.getCreatedAt()
         );
     }
 

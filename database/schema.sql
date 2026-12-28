@@ -133,6 +133,8 @@ CREATE TABLE `book_issues` (
     `issued_by_id` BIGINT DEFAULT NULL,
     `issue_date` DATE DEFAULT NULL,
     `due_date` DATE DEFAULT NULL,
+    `reissue_date` DATE DEFAULT NULL,
+    `reissue_count` INT NOT NULL DEFAULT 0,
     `status` ENUM('ISSUED', 'OVERDUE', 'REJECTED', 'REQUESTED', 'RETURNED') NOT NULL DEFAULT 'REQUESTED',
     `remarks` VARCHAR(500) DEFAULT NULL,
     `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -261,6 +263,22 @@ CREATE TABLE `library_settings` (
     `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     PRIMARY KEY (`id`),
     UNIQUE KEY `idx_settings_key` (`setting_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 16. STUDENT ATTENDANCE TABLE
+CREATE TABLE `student_attendance` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `student_id` BIGINT NOT NULL,
+    `attendance_date` DATE NOT NULL,
+    `check_in_time` DATETIME(6) NOT NULL,
+    `check_out_time` DATETIME(6) DEFAULT NULL,
+    `status` ENUM('COMPLETED', 'PRESENT') NOT NULL DEFAULT 'PRESENT',
+    `remarks` VARCHAR(255) DEFAULT NULL,
+    `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (`id`),
+    KEY `idx_attendance_student_date` (`student_id`, `attendance_date`),
+    KEY `idx_attendance_date` (`attendance_date`),
+    CONSTRAINT `fk_attendance_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

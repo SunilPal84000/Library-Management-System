@@ -134,6 +134,16 @@ public class IssueReturnController {
         return ResponseEntity.ok(issueReturnService.getIssuesForStudent(studentId));
     }
 
+    @PostMapping("/student/issues/{id}/reissue")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Reissue/renew an active non-overdue book loan for logged-in student")
+    public ResponseEntity<IssueReturnDtos.BookIssueResponse> reissueMyBook(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        Long studentUserId = getUserId(userDetails);
+        return ResponseEntity.ok(issueReturnService.reissueBookForStudent(id, studentUserId));
+    }
+
     @GetMapping("/student/my-fines")
     @PreAuthorize("hasRole('STUDENT')")
     @Operation(summary = "Get pending and cleared fines for logged-in student")

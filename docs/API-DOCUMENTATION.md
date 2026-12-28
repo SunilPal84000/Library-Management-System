@@ -64,6 +64,7 @@ Authorization: Bearer <jwt_token>
 - `POST /api/librarian/returns` — Process return, restore stock & assess fines (`200 OK`)
 - `GET /api/librarian/returns` — List historical returns (`200 OK`)
 - `POST /api/student/requests` — Submit borrow request (`ROLE_STUDENT`, `201 Created`)
+- `POST /api/student/issues/{id}/reissue` — Reissue active non-overdue loan, record `reissueDate`, extend `dueDate` (`ROLE_STUDENT`, `200 OK`)
 - `GET /api/student/my-books` — Student active/past books (`ROLE_STUDENT`)
 
 ---
@@ -95,6 +96,14 @@ Authorization: Bearer <jwt_token>
 - `GET /api/student/my-receipts` — Student receipts (`ROLE_STUDENT`)
 - `GET /api/receipts/verify/{receiptNumber}` — Verify paid status & receipt authenticity (`200 OK` / `404 Not Found`)
 - `GET /api/receipts/{id}/pdf` — Download official OpenPDF receipt (`application/pdf`)
+
+---
+
+## 🕒 8B. Student Library Attendance
+- `POST /api/student/attendance/check-in` — Record entry arrival (`checkInTime`) (`ROLE_STUDENT`, `201 Created`)
+- `POST /api/student/attendance/check-out` — Record exit departure (`checkOutTime`) (`ROLE_STUDENT`, `200 OK`)
+- `GET /api/student/attendance?from=YYYY-MM-DD&to=YYYY-MM-DD` — Student attendance history filtered by starting & ending date (`ROLE_STUDENT`, `200 OK`)
+- `GET /api/librarian/attendance?from=YYYY-MM-DD&to=YYYY-MM-DD` — Staff view of student attendance records (`ROLE_ADMIN`, `ROLE_LIBRARIAN`)
 
 ---
 
