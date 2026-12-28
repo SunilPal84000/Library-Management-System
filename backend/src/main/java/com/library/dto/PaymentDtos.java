@@ -95,6 +95,27 @@ public class PaymentDtos {
             String gatewaySignature
     ) {}
 
+    public record UpiQrConfigResponse(
+            boolean configured,
+            String upiId,
+            String payeeName
+    ) {}
+
+    public record StudentUpiSubmitRequest(
+            @NotNull(message = "Payment type is required")
+            PaymentType paymentType,
+
+            @NotNull(message = "Amount is required")
+            @DecimalMin(value = "1.00", message = "Amount must be at least 1.00")
+            BigDecimal amount,
+
+            @NotBlank(message = "UPI Transaction / UTR reference is required")
+            String transactionReference,
+
+            Long fineId,
+            String remarks
+    ) {}
+
     public record PaymentResponse(
             Long id,
             String paymentUuid,

@@ -126,12 +126,27 @@
 
         <!-- TAB: FINES -->
         <div id="tab-fines" class="tab-pane d-none">
-          <div class="card card-custom">
-            <div class="card-header"><span>My Library Fines & Penalties</span></div>
+          <div class="card card-custom mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <span>My Library Fines &amp; Penalties</span>
+              <button class="btn btn-sm btn-primary" onclick="openStudentQrModal('MEMBERSHIP_FEE', null, 500, 'Annual Library Membership Fee')">
+                <i class="bi bi-qr-code-scan me-1"></i> Pay Membership Fee via UPI QR
+              </button>
+            </div>
             <div class="table-responsive">
               <table class="table table-custom table-hover align-middle mb-0">
-                <thead><tr><th>Fine #</th><th>Book</th><th>Reason</th><th>Amount</th><th>Status</th></tr></thead>
+                <thead><tr><th>Fine #</th><th>Book</th><th>Reason</th><th>Total / Due</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody id="stu-fines-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card card-custom">
+            <div class="card-header"><span>My Payment Submissions &amp; Verification Status</span></div>
+            <div class="table-responsive">
+              <table class="table table-custom table-hover align-middle mb-0">
+                <thead><tr><th>Payment ID</th><th>Purpose</th><th>Amount</th><th>Method / UTR</th><th>Status</th><th>Submitted</th></tr></thead>
+                <tbody id="stu-payments-body"></tbody>
               </table>
             </div>
           </div>
@@ -175,7 +190,56 @@
     </main>
   </div>
 
+  <!-- UPI QR Payment Modal -->
+  <div class="modal fade" id="upiQrModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold"><i class="bi bi-qr-code-scan text-primary me-2"></i>Pay via UPI QR</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="upiQrForm" onsubmit="submitStudentUpiQr(event)">
+          <input type="hidden" id="qrFineId">
+          <input type="hidden" id="qrPayType">
+          <div class="modal-body">
+            <div id="qrUnconfiguredAlert" class="alert alert-warning small d-none"></div>
+            <div id="qrContentSection">
+              <div class="text-center p-3 bg-light rounded border mb-3">
+                <div id="qrCodeCanvas" class="d-inline-block bg-white p-2 rounded shadow-sm mb-2"></div>
+                <div class="small text-muted">Payee UPI ID: <strong id="qrPayeeUpi" class="text-dark">-</strong></div>
+                <div class="fs-5 fw-bold text-success mt-1" id="qrAmountDisplay">₹ 0.00</div>
+                <a id="qrUpiDeepLink" href="#" class="btn btn-sm btn-outline-primary mt-2">
+                  <i class="bi bi-phone me-1"></i> Open in GPay / PhonePe / Paytm
+                </a>
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">Amount (₹) *</label>
+                <input type="number" id="qrAmountInput" class="form-control" step="0.01" min="1" required oninput="refreshStudentQrCode()">
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">UPI UTR / Transaction Reference Number *</label>
+                <input type="text" id="qrUtrInput" class="form-control" minlength="6" required placeholder="Enter 12-digit UTR after scanning & paying">
+                <small class="text-muted">Submitted as <strong>PENDING</strong>; Admin/Librarian verifies UTR to issue your official PDF receipt.</small>
+              </div>
+              <div class="mb-2">
+                <label class="form-label small fw-semibold">Notes (Optional)</label>
+                <input type="text" id="qrRemarksInput" class="form-control" placeholder="e.g. Paid via PhonePe">
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            <button type="submit" id="qrSubmitBtn" class="btn btn-primary">
+              <i class="bi bi-send-check me-1"></i> Submit UTR for Verification
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/auth.js"></script>
   <script src="assets/js/components.js"></script>
@@ -283,26 +347,138 @@
       }
     }
 
+    let upiConfigCache = null;
+
     async function loadStudentFines() {
       const tbody = document.getElementById('stu-fines-body');
+      const payBody = document.getElementById('stu-payments-body');
       try {
-        const fines = await API.get('/student/my-fines');
+        const [fines, payments] = await Promise.all([
+          API.get('/student/my-fines'),
+          API.get('/student/my-payments')
+        ]);
         if (fines.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-success">Great! You have no outstanding fines.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-success">Great! You have no outstanding fines.</td></tr>';
         } else {
-          tbody.innerHTML = fines.map(f => `
+          tbody.innerHTML = fines.map(f => {
+            const due = f.remainingAmount !== undefined ? f.remainingAmount : f.amount;
+            const safeDesc = (f.description || f.fineType || 'Library Fine').replace(/'/g, "\\'");
+            return `
             <tr>
               <td><code>#${f.id}</code></td>
               <td>${f.bookTitle || 'General'}</td>
               <td>${f.description || f.fineType}</td>
-              <td class="fw-bold">₹ ${f.amount.toFixed(2)}</td>
-              <td><span class="badge ${f.status === 'PAID' ? 'bg-success' : 'bg-danger'}">${f.status}</span></td>
+              <td class="fw-bold">₹ ${f.amount.toFixed(2)} ${f.status === 'PENDING' ? `<small class="text-danger">(Due: ₹${due.toFixed(2)})</small>` : ''}</td>
+              <td><span class="badge ${f.status === 'PAID' ? 'bg-success' : (f.status === 'WAIVED' ? 'bg-info' : 'bg-danger')}">${f.status}</span></td>
+              <td>
+                ${f.status === 'PENDING'
+                  ? `<button class="btn btn-sm btn-primary" onclick="openStudentQrModal('FINE_PAYMENT', ${f.id}, ${due}, '${safeDesc}')"><i class="bi bi-qr-code-scan me-1"></i> Pay QR</button>`
+                  : '-'}
+              </td>
             </tr>
-          `).join('');
+          `;
+          }).join('');
+        }
+
+        if (payments.length === 0) {
+          payBody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No payment submissions yet.</td></tr>';
+        } else {
+          payBody.innerHTML = payments.map(p => {
+            const badgeCls = p.status === 'SUCCESS' ? 'bg-success' : (p.status === 'PENDING' ? 'bg-warning text-dark' : 'bg-danger');
+            return `
+            <tr>
+              <td><code>${p.paymentUuid}</code></td>
+              <td><span class="badge bg-light text-dark">${p.paymentType}</span></td>
+              <td class="fw-bold">₹ ${p.amount.toFixed(2)}</td>
+              <td>${p.paymentMethod}<br><small class="text-muted">${p.transactionReference || '-'}</small></td>
+              <td><span class="badge ${badgeCls}">${p.status}</span></td>
+              <td>${new Date(p.createdAt).toLocaleDateString()}</td>
+            </tr>
+          `;
+          }).join('');
         }
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="5" class="text-danger text-center">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="text-danger text-center">${err.message}</td></tr>`;
       }
+    }
+
+    async function openStudentQrModal(payType, fineId, amount, note) {
+      document.getElementById('upiQrForm').reset();
+      document.getElementById('qrPayType').value = payType;
+      document.getElementById('qrFineId').value = fineId || '';
+      document.getElementById('qrAmountInput').value = parseFloat(amount || 100).toFixed(2);
+      document.getElementById('qrAmountInput').readOnly = (payType === 'FINE_PAYMENT');
+      document.getElementById('qrRemarksInput').value = note || '';
+
+      const alertBox = document.getElementById('qrUnconfiguredAlert');
+      const qrSection = document.getElementById('qrContentSection');
+      const submitBtn = document.getElementById('qrSubmitBtn');
+
+      new bootstrap.Modal(document.getElementById('upiQrModal')).show();
+      try {
+        upiConfigCache = await API.get('/payments/upi-qr-config');
+        if (!upiConfigCache.configured) {
+          alertBox.textContent = 'Library UPI QR is not configured yet. Ask the Admin to set LIBRARY_UPI_ID in System Settings, or pay at the library counter.';
+          alertBox.classList.remove('d-none');
+          qrSection.classList.add('d-none');
+          submitBtn.disabled = true;
+          return;
+        }
+        alertBox.classList.add('d-none');
+        qrSection.classList.remove('d-none');
+        submitBtn.disabled = false;
+        refreshStudentQrCode();
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.classList.remove('d-none');
+        qrSection.classList.add('d-none');
+        submitBtn.disabled = true;
+      }
+    }
+
+    function refreshStudentQrCode() {
+      if (!upiConfigCache || !upiConfigCache.configured) return;
+      const amt = parseFloat(document.getElementById('qrAmountInput').value || 0);
+      const safeAmt = amt > 0 ? amt.toFixed(2) : '1.00';
+      const fineId = document.getElementById('qrFineId').value;
+      const tn = fineId ? `Library Fine #${fineId}` : 'Library Fee Payment';
+      const upiUri = `upi://pay?pa=${encodeURIComponent(upiConfigCache.upiId)}&pn=${encodeURIComponent(upiConfigCache.payeeName || 'Library')}&am=${safeAmt}&cu=INR&tn=${encodeURIComponent(tn)}`;
+
+      document.getElementById('qrPayeeUpi').textContent = upiConfigCache.upiId;
+      document.getElementById('qrAmountDisplay').textContent = `₹ ${safeAmt}`;
+      document.getElementById('qrUpiDeepLink').href = upiUri;
+
+      const canvas = document.getElementById('qrCodeCanvas');
+      canvas.innerHTML = '';
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(canvas, { text: upiUri, width: 180, height: 180 });
+      } else {
+        canvas.innerHTML = `<code class="small d-block p-2">${upiUri}</code>`;
+      }
+    }
+
+    async function submitStudentUpiQr(e) {
+      e.preventDefault();
+      const btn = document.getElementById('qrSubmitBtn');
+      const fineIdVal = document.getElementById('qrFineId').value;
+      const payload = {
+        paymentType: document.getElementById('qrPayType').value,
+        amount: parseFloat(document.getElementById('qrAmountInput').value),
+        transactionReference: document.getElementById('qrUtrInput').value.trim(),
+        fineId: fineIdVal ? parseInt(fineIdVal) : null,
+        remarks: document.getElementById('qrRemarksInput').value.trim() || null
+      };
+      await UIHelpers.withButtonLoading(btn, 'Submitting...', async () => {
+        try {
+          const res = await API.post('/student/upi-payments', payload);
+          Toast.show(`Submitted (${res.paymentUuid}) as PENDING. Admin/Librarian verification will issue your receipt.`, 'success');
+          bootstrap.Modal.getInstance(document.getElementById('upiQrModal')).hide();
+          loadStudentFines();
+          loadStudentDashboard();
+        } catch (err) {
+          Toast.show(err.message, 'danger');
+        }
+      });
     }
 
     async function loadStudentReceipts() {

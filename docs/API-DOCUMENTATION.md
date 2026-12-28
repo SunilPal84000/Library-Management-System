@@ -78,6 +78,8 @@ Authorization: Bearer <jwt_token>
 
 ## 💳 7. Fees, Payments & Gateway
 - `GET /api/payments/gateway-status` — Check whether real online gateway credentials are configured (`200 OK`)
+- `GET /api/payments/upi-qr-config` — Get Admin-configured Library UPI ID & payee name for Student QR payments (`200 OK`)
+- `POST /api/student/upi-payments` — Submit a Student UPI QR payment UTR strictly as `PENDING` for Admin/Librarian verification (`ROLE_STUDENT`, `201 Created`)
 - `POST /api/payments/gateway/order` — Initiate a `PENDING` online gateway order when real credentials are configured (`201 Created` / `400 Bad Request`)
 - `POST /api/payments/gateway/verify` — Verify gateway HMAC-SHA256 signature before marking `SUCCESS` & issuing receipt (`200 OK` / `400 Bad Request`)
 - `POST /api/librarian/payments` — Record counter `CASH`/`UPI` payment (`SUCCESS` when verified with reference, or `PENDING` when `confirmed=false`) (`201 Created`)

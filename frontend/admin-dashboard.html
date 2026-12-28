@@ -232,7 +232,7 @@
             </div>
             <div class="table-responsive">
               <table class="table table-custom table-hover align-middle mb-0">
-                <thead><tr><th>Payment UUID</th><th>Student</th><th>Amount</th><th>Method</th><th>Type</th><th>Date</th><th>Action</th></tr></thead>
+                <thead><tr><th>Payment UUID</th><th>Student</th><th>Amount</th><th>Method / Ref</th><th>Type</th><th>Status</th><th>Date</th><th>Action</th></tr></thead>
                 <tbody id="admin-payments-body"></tbody>
               </table>
             </div>
@@ -277,6 +277,14 @@
                   <input type="number" id="setting-max" class="form-control" value="4">
                   <button class="btn btn-outline-primary" onclick="updateSetting('MAX_BOOKS_STUDENT', 'setting-max')">Save</button>
                 </div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">Library UPI ID (for Student QR Payments)</label>
+                <div class="input-group">
+                  <input type="text" id="setting-upi" class="form-control" placeholder="e.g. apexlibrary@okaxis">
+                  <button class="btn btn-outline-primary" onclick="updateSetting('LIBRARY_UPI_ID', 'setting-upi')">Save</button>
+                </div>
+                <small class="text-muted">Required to enable dynamic UPI QR codes on the Student Dashboard.</small>
               </div>
             </div>
           </div>
@@ -795,21 +803,67 @@
       const tbody = document.getElementById('admin-payments-body');
       try {
         const payments = await API.get('/librarian/payments');
-        tbody.innerHTML = payments.map(p => `
+        if (!payments.length) {
+          tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No payments recorded yet.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = payments.map(p => {
+          const badgeCls = p.status === 'SUCCESS' ? 'bg-success' : (p.status === 'PENDING' ? 'bg-warning text-dark' : 'bg-danger');
+          const safeRef = (p.transactionReference || '').replace(/'/g, "\\'");
+          let actionHtml = '-';
+          if (p.receiptId && p.status === 'SUCCESS') {
+            actionHtml = `<button class="btn btn-sm btn-outline-success" onclick="downloadReceipt(${p.receiptId}, '${p.receiptNumber}')"><i class="bi bi-file-earmark-pdf"></i> Receipt</button>`;
+          } else if (p.status === 'PENDING' && p.paymentMethod !== 'GATEWAY_ONLINE') {
+            actionHtml = `
+              <button class="btn btn-sm btn-success me-1" onclick="confirmAdminPayment(${p.id}, '${safeRef}', '${p.paymentMethod}')"><i class="bi bi-check2-circle"></i> Confirm</button>
+              <button class="btn btn-sm btn-outline-danger" onclick="failAdminPayment(${p.id})"><i class="bi bi-x-circle"></i> Fail</button>
+            `;
+          }
+          return `
           <tr>
             <td><code>${p.paymentUuid}</code></td>
             <td>${p.studentName} <small class="text-muted">(${p.studentCode})</small></td>
             <td class="fw-bold">&#8377; ${p.amount.toFixed(2)}</td>
-            <td>${p.paymentMethod}</td>
+            <td>${p.paymentMethod}<br><small class="text-muted">${p.transactionReference || '-'}</small></td>
             <td><span class="badge bg-light text-dark">${p.paymentType}</span></td>
+            <td><span class="badge ${badgeCls}">${p.status}</span></td>
             <td>${new Date(p.createdAt).toLocaleDateString()}</td>
-            <td>
-              ${p.receiptId ? `<button class="btn btn-sm btn-outline-success" onclick="downloadReceipt(${p.receiptId}, '${p.receiptNumber}')"><i class="bi bi-file-earmark-pdf"></i> Receipt</button>` : '-'}
-            </td>
+            <td>${actionHtml}</td>
           </tr>
-        `).join('');
+        `;
+        }).join('');
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="7" class="text-danger text-center">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="text-danger text-center">${err.message}</td></tr>`;
+      }
+    }
+
+    async function confirmAdminPayment(paymentId, existingRef, method) {
+      let ref = existingRef;
+      if (method === 'UPI' && !ref) {
+        ref = prompt('Enter verified UPI UTR / Transaction Reference:');
+        if (ref === null) return;
+      } else if (!confirm(`Verify & confirm payment #${paymentId}${existingRef ? ' (Ref: ' + existingRef + ')' : ''}? This will mark it SUCCESS and generate an official receipt.`)) {
+        return;
+      }
+      try {
+        const res = await API.post(`/librarian/payments/${paymentId}/confirm`, { transactionReference: ref || null });
+        Toast.show(`Payment confirmed! Receipt: ${res.receiptNumber}`, 'success');
+        loadAdminPayments();
+        loadOverview();
+      } catch (err) {
+        Toast.show(err.message, 'danger');
+      }
+    }
+
+    async function failAdminPayment(paymentId) {
+      const reason = prompt('Enter reason for marking payment FAILED:', 'UTR not found in bank/UPI statement');
+      if (reason === null) return;
+      try {
+        await API.post(`/librarian/payments/${paymentId}/fail`, { reason: reason.trim() || 'Verification failed' });
+        Toast.show('Payment marked as FAILED.', 'info');
+        loadAdminPayments();
+      } catch (err) {
+        Toast.show(err.message, 'danger');
       }
     }
 
@@ -847,6 +901,7 @@
         if (map.FINE_PER_DAY) document.getElementById('setting-fine').value = map.FINE_PER_DAY;
         if (map.DEFAULT_ISSUE_DAYS) document.getElementById('setting-days').value = map.DEFAULT_ISSUE_DAYS;
         if (map.MAX_BOOKS_STUDENT) document.getElementById('setting-max').value = map.MAX_BOOKS_STUDENT;
+        if (map.LIBRARY_UPI_ID !== undefined) document.getElementById('setting-upi').value = map.LIBRARY_UPI_ID;
       } catch (err) {
         console.error('Failed loading settings:', err);
       }

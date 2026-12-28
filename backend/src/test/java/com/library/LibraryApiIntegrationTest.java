@@ -433,5 +433,42 @@ class LibraryApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"transactionReference\":\"RETRY-FAIL\"}"))
                 .andExpect(status().isBadRequest());
+
+        // Student UPI QR flow: disabled when unconfigured -> Admin sets LIBRARY_UPI_ID -> Student submits PENDING -> Admin confirms -> Receipt generated
+        mockMvc.perform(get("/api/payments/upi-qr-config")
+                        .header("Authorization", "Bearer " + stu1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.configured").value(false));
+
+        String adminToken = loginAndGetToken("admin@library.edu", "Admin@Library2026!");
+        mockMvc.perform(put("/api/admin/settings/LIBRARY_UPI_ID")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"value\":\"apexlibrary@okaxis\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/payments/upi-qr-config")
+                        .header("Authorization", "Bearer " + stu1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.configured").value(true))
+                .andExpect(jsonPath("$.upiId").value("apexlibrary@okaxis"));
+
+        MvcResult qrSubRes = mockMvc.perform(post("/api/student/upi-payments")
+                        .header("Authorization", "Bearer " + stu1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"paymentType\":\"MEMBERSHIP_FEE\",\"amount\":500.00,\"transactionReference\":\"UTRQR987654321\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.receiptId").doesNotExist())
+                .andReturn();
+        long qrPayId = objectMapper.readTree(qrSubRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/librarian/payments/" + qrPayId + "/confirm")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"transactionReference\":\"UTRQR987654321\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCESS"))
+                .andExpect(jsonPath("$.receiptNumber").isNotEmpty());
     }
 }

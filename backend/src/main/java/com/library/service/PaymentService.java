@@ -1,10 +1,12 @@
 package com.library.service;
 
+import com.library.config.LibraryProperties;
 import com.library.dto.PaymentDtos;
 import com.library.entity.*;
 import com.library.exception.BadRequestException;
 import com.library.exception.ResourceNotFoundException;
 import com.library.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +29,8 @@ public class PaymentService {
     private final UserRepository userRepository;
     private final FineRepository fineRepository;
     private final PaymentGatewayClient gatewayClient;
+    private LibrarySettingRepository settingRepository;
+    private LibraryProperties libraryProperties;
 
     public PaymentService(PaymentRepository paymentRepository, ReceiptRepository receiptRepository,
                           StudentRepository studentRepository, UserRepository userRepository,
@@ -37,6 +41,70 @@ public class PaymentService {
         this.userRepository = userRepository;
         this.fineRepository = fineRepository;
         this.gatewayClient = gatewayClient;
+    }
+
+    @Autowired(required = false)
+    public void setSettingRepository(LibrarySettingRepository settingRepository) {
+        this.settingRepository = settingRepository;
+    }
+
+    @Autowired(required = false)
+    public void setLibraryProperties(LibraryProperties libraryProperties) {
+        this.libraryProperties = libraryProperties;
+    }
+
+    public PaymentDtos.UpiQrConfigResponse getUpiQrConfig() {
+        String upiId = "";
+        String payeeName = libraryProperties != null ? libraryProperties.getName() : "Apex Central Academic Library";
+        if (settingRepository != null) {
+            upiId = settingRepository.findByKey("LIBRARY_UPI_ID")
+                    .map(s -> s.getValue() != null ? s.getValue().trim() : "")
+                    .orElse("");
+            payeeName = settingRepository.findByKey("LIBRARY_NAME")
+                    .map(s -> s.getValue() != null && !s.getValue().isBlank() ? s.getValue().trim() : null)
+                    .orElse(payeeName);
+        }
+        boolean configured = !upiId.isBlank() && upiId.contains("@");
+        return new PaymentDtos.UpiQrConfigResponse(configured, configured ? upiId : null, payeeName);
+    }
+
+    @Transactional
+    public PaymentDtos.PaymentResponse submitStudentUpiPayment(Long studentId, PaymentDtos.StudentUpiSubmitRequest req) {
+        PaymentDtos.UpiQrConfigResponse qrConfig = getUpiQrConfig();
+        if (!qrConfig.configured()) {
+            throw new BadRequestException(
+                    "UPI QR payments are not configured yet. Please contact the Administrator to configure LIBRARY_UPI_ID in System Settings, or pay at the counter.");
+        }
+
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + studentId));
+
+        String cleanRef = cleanReference(req.transactionReference());
+        if (cleanRef == null || cleanRef.length() < 6) {
+            throw new BadRequestException("Please enter a valid UPI Transaction / UTR reference (minimum 6 characters).");
+        }
+        checkDuplicateReference(cleanRef);
+
+        Fine targetFine = req.fineId() != null
+                ? validateAndLockFine(req.fineId(), student, req.amount())
+                : null;
+
+        // Record strictly as PENDING until Admin/Librarian confirms real receipt of funds
+        Payment payment = new Payment();
+        payment.setPaymentUuid(generatePaymentUuid());
+        payment.setStudent(student);
+        payment.setAmount(req.amount());
+        payment.setPaymentType(req.paymentType());
+        payment.setPaymentMethod(PaymentMethod.UPI);
+        payment.setStatus(PaymentStatus.PENDING);
+        payment.setTransactionReference(cleanRef);
+        String note = req.remarks() != null && !req.remarks().isBlank()
+                ? req.remarks().trim()
+                : "Student UPI QR submission (awaiting staff verification)";
+        payment.setRemarks(appendFineTag(note, targetFine != null ? targetFine.getId() : null));
+        payment = paymentRepository.save(payment);
+
+        return toPaymentResponse(payment, null, null);
     }
 
     public PaymentDtos.GatewayStatusResponse getGatewayStatus() {

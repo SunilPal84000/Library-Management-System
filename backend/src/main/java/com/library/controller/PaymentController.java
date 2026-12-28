@@ -45,6 +45,22 @@ public class PaymentController {
         return ResponseEntity.ok(paymentService.getGatewayStatus());
     }
 
+    @GetMapping("/payments/upi-qr-config")
+    @Operation(summary = "Get configured library UPI ID and payee name for QR code payments")
+    public ResponseEntity<PaymentDtos.UpiQrConfigResponse> getUpiQrConfig() {
+        return ResponseEntity.ok(paymentService.getUpiQrConfig());
+    }
+
+    @PostMapping("/student/upi-payments")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Submit a student UPI QR payment UTR as PENDING for staff/admin verification")
+    public ResponseEntity<PaymentDtos.PaymentResponse> submitStudentUpiPayment(
+            @Valid @RequestBody PaymentDtos.StudentUpiSubmitRequest req,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        Long studentId = getStudentProfileId(userDetails);
+        return ResponseEntity.status(201).body(paymentService.submitStudentUpiPayment(studentId, req));
+    }
+
     @PostMapping("/payments/gateway/order")
     @Operation(summary = "Initiate a PENDING online payment order when gateway credentials are configured")
     public ResponseEntity<PaymentDtos.GatewayOrderResponse> createGatewayOrder(

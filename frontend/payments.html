@@ -325,11 +325,12 @@
       tbody.innerHTML = filtered.map(p => {
         const badgeCls = p.status === 'SUCCESS' ? 'bg-success' : (p.status === 'PENDING' ? 'bg-warning text-dark' : 'bg-danger');
         let actionHtml = '-';
+        const safeRef = (p.transactionReference || '').replace(/'/g, "\\'");
         if (p.receiptId && p.status === 'SUCCESS') {
           actionHtml = `<button class="btn btn-sm btn-outline-primary" onclick="downloadReceiptPdf(${p.receiptId}, '${p.receiptNumber || ''}')"><i class="fa-solid fa-file-pdf me-1"></i> PDF</button>`;
         } else if (p.status === 'PENDING' && p.paymentMethod !== 'GATEWAY_ONLINE') {
           actionHtml = `
-            <button class="btn btn-sm btn-success me-1" onclick="confirmPendingPayment(${p.id}, '${p.paymentMethod}')"><i class="fa-solid fa-check"></i> Confirm</button>
+            <button class="btn btn-sm btn-success me-1" onclick="confirmPendingPayment(${p.id}, '${p.paymentMethod}', '${safeRef}')"><i class="fa-solid fa-check"></i> Confirm</button>
             <button class="btn btn-sm btn-outline-danger" onclick="failPendingPayment(${p.id})"><i class="fa-solid fa-xmark"></i> Fail</button>
           `;
         }
@@ -348,10 +349,10 @@
       }).join('');
     }
 
-    async function confirmPendingPayment(paymentId, method) {
-      let ref = null;
+    async function confirmPendingPayment(paymentId, method, existingRef = '') {
+      let ref = existingRef || null;
       if (method === 'UPI') {
-        ref = prompt('Enter verified UPI Transaction / UTR Reference:');
+        ref = prompt('Verify & confirm UPI Transaction / UTR Reference:', existingRef || '');
         if (ref === null) return;
         if (!ref.trim()) { Toast.show('UPI reference is required to confirm payment.', 'warning'); return; }
       } else {

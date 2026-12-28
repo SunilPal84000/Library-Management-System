@@ -283,4 +283,36 @@ class PaymentServiceTest {
         assertTrue(pdf.length > 500);
         assertEquals("%PDF", new String(pdf, 0, 4, java.nio.charset.StandardCharsets.US_ASCII));
     }
+
+    @Test
+    @DisplayName("Should require configured LIBRARY_UPI_ID and keep student QR UPI submissions PENDING until verified")
+    void testStudentUpiQrSubmissionLifecycle() {
+        LibrarySettingRepository settingRepo = mock(LibrarySettingRepository.class);
+        paymentService.setSettingRepository(settingRepo);
+        paymentService.setLibraryProperties(new LibraryProperties());
+
+        when(settingRepo.findByKey("LIBRARY_UPI_ID")).thenReturn(Optional.empty());
+        PaymentDtos.StudentUpiSubmitRequest req = new PaymentDtos.StudentUpiSubmitRequest(
+                PaymentType.FINE_PAYMENT, new BigDecimal("50.00"), "UTR123456789", 50L, "QR scan"
+        );
+        assertThrows(BadRequestException.class, () -> paymentService.submitStudentUpiPayment(1L, req));
+
+        when(settingRepo.findByKey("LIBRARY_UPI_ID"))
+                .thenReturn(Optional.of(new LibrarySetting("LIBRARY_UPI_ID", "apexlibrary@okaxis", "UPI")));
+        when(settingRepo.findByKey("LIBRARY_NAME")).thenReturn(Optional.empty());
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(student));
+        when(paymentRepository.existsByTransactionReferenceIgnoreCase("UTR123456789")).thenReturn(false);
+        when(fineRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(fine));
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> {
+            Payment p = inv.getArgument(0);
+            p.setId(777L);
+            return p;
+        });
+
+        PaymentDtos.PaymentResponse submitted = paymentService.submitStudentUpiPayment(1L, req);
+        assertEquals(PaymentStatus.PENDING, submitted.status());
+        assertNull(submitted.receiptId());
+        assertEquals(FineStatus.PENDING, fine.getStatus());
+        verify(receiptRepository, never()).save(any(Receipt.class));
+    }
 }
