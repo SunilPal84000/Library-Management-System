@@ -180,12 +180,18 @@ const Toast = {
       : (normalized === 'danger' ? 'bg-danger text-white' : (normalized === 'info' ? 'bg-info text-dark' : 'bg-warning text-dark'));
     toast.className = `toast align-items-center ${bgClass} border-0 show`;
     toast.setAttribute('role', 'alert');
-    toast.innerHTML = `
-      <div class="d-flex">
-        <div class="toast-body fw-medium">${message}</div>
-        <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast"></button>
-      </div>
-    `;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'd-flex';
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'toast-body fw-medium';
+    bodyEl.textContent = message != null ? String(message) : '';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn-close me-2 m-auto';
+    closeBtn.setAttribute('data-bs-dismiss', 'toast');
+    wrapper.appendChild(bodyEl);
+    wrapper.appendChild(closeBtn);
+    toast.appendChild(wrapper);
 
     container.appendChild(toast);
     setTimeout(() => {

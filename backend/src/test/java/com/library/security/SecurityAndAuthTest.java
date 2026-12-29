@@ -298,4 +298,80 @@ class SecurityAndAuthTest {
                         .content("{\"identifier\":\"admin@library.edu\",\"otp\":\"" + otp3 + "\",\"newPassword\":\"Admin@Library2026!\"}"))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("Should revoke Bearer JWT tokens on logout and password reset, enforce 5-strike brute-force lock, and emit security headers")
+    void testTokenRevocationBruteForceLockAndSecurityHeaders() throws Exception {
+        // Security headers check
+        mockMvc.perform(get("/api/public/categories"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().exists("Content-Security-Policy"))
+                .andExpect(header().exists("Referrer-Policy"))
+                .andExpect(header().exists("Permissions-Policy"));
+
+        // Register isolated test user for token revocation & brute force lockout
+        String regJson = """
+                {
+                  "firstName": "Sec",
+                  "lastName": "Hardened",
+                  "email": "sec.hardened@student.edu",
+                  "password": "StrongPass@123"
+                }
+                """;
+        MvcResult regRes = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(regJson))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String bearerToken1 = objectMapper.readTree(regRes.getResponse().getContentAsString()).get("token").asText();
+
+        // Token works before logout
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + bearerToken1))
+                .andExpect(status().isOk());
+
+        // Logout revokes tokenVersion server-side -> old Bearer token immediately rejected (401)
+        mockMvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + bearerToken1))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + bearerToken1))
+                .andExpect(status().isUnauthorized());
+
+        // Re-login to obtain bearerToken2, then reset password via OTP -> bearerToken2 also revoked immediately (401)
+        MvcResult login2 = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"sec.hardened@student.edu\",\"password\":\"StrongPass@123\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String bearerToken2 = objectMapper.readTree(login2.getResponse().getContentAsString()).get("token").asText();
+
+        MvcResult otpRes = mockMvc.perform(post("/api/auth/forgot-password-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"sec.hardened@student.edu\",\"channel\":\"EMAIL\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String otp = objectMapper.readTree(otpRes.getResponse().getContentAsString()).get("devOtpPreview").asText();
+
+        mockMvc.perform(post("/api/auth/reset-password-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"sec.hardened@student.edu\",\"otp\":\"" + otp + "\",\"newPassword\":\"ResetPass@999\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + bearerToken2))
+                .andExpect(status().isUnauthorized());
+
+        // 5 consecutive invalid login attempts trigger 429 Too Many Requests brute-force lockout
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"sec.hardened@student.edu\",\"password\":\"WrongPassword" + i + "\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"sec.hardened@student.edu\",\"password\":\"ResetPass@999\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+    }
 }

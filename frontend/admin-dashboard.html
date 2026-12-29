@@ -967,26 +967,27 @@
           tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No payments recorded yet.</td></tr>';
           return;
         }
+        const esc = UIHelpers.escapeHtml;
         tbody.innerHTML = payments.map(p => {
           const badgeCls = p.status === 'SUCCESS' ? 'bg-success' : (p.status === 'PENDING' ? 'bg-warning text-dark' : 'bg-danger');
           const safeRef = (p.transactionReference || '').replace(/'/g, "\\'");
           let actionHtml = '-';
           if (p.receiptId && p.status === 'SUCCESS') {
-            actionHtml = `<button class="btn btn-sm btn-outline-success" onclick="downloadReceipt(${p.receiptId}, '${p.receiptNumber}')"><i class="bi bi-file-earmark-pdf"></i> Receipt</button>`;
+            actionHtml = `<button class="btn btn-sm btn-outline-success" onclick="downloadReceipt(${p.receiptId}, '${esc(p.receiptNumber)}')"><i class="bi bi-file-earmark-pdf"></i> Receipt</button>`;
           } else if (p.status === 'PENDING' && p.paymentMethod !== 'GATEWAY_ONLINE') {
             actionHtml = `
-              <button class="btn btn-sm btn-success me-1" onclick="confirmAdminPayment(${p.id}, '${safeRef}', '${p.paymentMethod}')"><i class="bi bi-check2-circle"></i> Confirm</button>
+              <button class="btn btn-sm btn-success me-1" onclick="confirmAdminPayment(${p.id}, '${esc(safeRef)}', '${esc(p.paymentMethod)}')"><i class="bi bi-check2-circle"></i> Confirm</button>
               <button class="btn btn-sm btn-outline-danger" onclick="failAdminPayment(${p.id})"><i class="bi bi-x-circle"></i> Fail</button>
             `;
           }
           return `
           <tr>
-            <td><code>${p.paymentUuid}</code></td>
-            <td>${p.studentName} <small class="text-muted">(${p.studentCode})</small></td>
+            <td><code>${esc(p.paymentUuid)}</code></td>
+            <td>${esc(p.studentName)} <small class="text-muted">(${esc(p.studentCode)})</small></td>
             <td class="fw-bold">&#8377; ${p.amount.toFixed(2)}</td>
-            <td>${p.paymentMethod}<br><small class="text-muted">${p.transactionReference || '-'}</small></td>
-            <td><span class="badge bg-light text-dark">${p.paymentType}</span></td>
-            <td><span class="badge ${badgeCls}">${p.status}</span></td>
+            <td>${esc(p.paymentMethod)}<br><small class="text-muted">${esc(p.transactionReference) || '-'}</small></td>
+            <td><span class="badge bg-light text-dark">${esc(p.paymentType)}</span></td>
+            <td><span class="badge ${badgeCls}">${esc(p.status)}</span></td>
             <td>${new Date(p.createdAt).toLocaleDateString()}</td>
             <td>${actionHtml}</td>
           </tr>
@@ -1039,13 +1040,14 @@
       const tbody = document.getElementById('admin-logs-body');
       try {
         const logs = await API.get('/admin/activity-logs');
+        const esc = UIHelpers.escapeHtml;
         tbody.innerHTML = logs.map(l => `
           <tr>
             <td>${new Date(l.timestamp).toLocaleString()}</td>
-            <td><code>${l.userEmail}</code></td>
-            <td><span class="badge bg-primary-subtle text-primary">${l.module}</span></td>
-            <td><strong>${l.action}</strong></td>
-            <td class="small text-secondary">${l.details}</td>
+            <td><code>${esc(l.userEmail)}</code></td>
+            <td><span class="badge bg-primary-subtle text-primary">${esc(l.module)}</span></td>
+            <td><strong>${esc(l.action)}</strong></td>
+            <td class="small text-secondary">${esc(l.details)}</td>
           </tr>
         `).join('');
       } catch (err) {

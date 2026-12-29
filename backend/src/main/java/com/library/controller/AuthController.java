@@ -2,7 +2,9 @@ package com.library.controller;
 
 import com.library.config.JwtProperties;
 import com.library.dto.AuthDtos;
+import com.library.exception.ApiErrorResponse;
 import com.library.security.JwtAuthenticationFilter;
+import com.library.security.LoginAttemptService;
 import com.library.service.ActivityLogService;
 import com.library.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,6 +15,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -29,14 +32,19 @@ public class AuthController {
     private final AuthService authService;
     private final ActivityLogService activityLogService;
     private final JwtProperties jwtProperties;
+    private final LoginAttemptService loginAttemptService;
 
     @org.springframework.beans.factory.annotation.Value("${app.security.cookie-secure:false}")
     private boolean cookieSecure;
 
-    public AuthController(AuthService authService, ActivityLogService activityLogService, JwtProperties jwtProperties) {
+    public AuthController(AuthService authService,
+                          ActivityLogService activityLogService,
+                          JwtProperties jwtProperties,
+                          LoginAttemptService loginAttemptService) {
         this.authService = authService;
         this.activityLogService = activityLogService;
         this.jwtProperties = jwtProperties;
+        this.loginAttemptService = loginAttemptService;
     }
 
     @GetMapping("/csrf")
@@ -50,14 +58,32 @@ public class AuthController {
 
     @PostMapping("/login")
     @Operation(summary = "Authenticate user with email and password and set HttpOnly JWT cookie")
-    public ResponseEntity<AuthDtos.AuthResponse> login(
+    public ResponseEntity<?> login(
             @Valid @RequestBody AuthDtos.LoginRequest request,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
-        AuthDtos.AuthResponse res = authService.login(request);
-        setJwtCookie(httpRequest, httpResponse, res.token(), Duration.ofMillis(jwtProperties.getExpirationMs()));
-        activityLogService.log(res.email(), "LOGIN", "AUTH", "User logged into library portal");
-        return ResponseEntity.ok(res);
+        String clientIp = httpRequest.getRemoteAddr();
+        if (loginAttemptService.isLocked(clientIp, request.email())) {
+            long retryAfter = loginAttemptService.getRemainingLockSeconds(clientIp, request.email());
+            activityLogService.log(request.email(), "LOGIN_LOCKED", "AUTH", "Temporarily locked due to repeated invalid login attempts from " + clientIp);
+            return ResponseEntity.status(429)
+                    .header("Retry-After", String.valueOf(retryAfter))
+                    .body(new ApiErrorResponse(429, "Too Many Requests",
+                            "Too many failed login attempts. Try again in " + retryAfter + " seconds or reset your password via OTP.",
+                            "/api/auth/login"));
+        }
+
+        try {
+            AuthDtos.AuthResponse res = authService.login(request);
+            loginAttemptService.recordSuccess(clientIp, request.email());
+            setJwtCookie(httpRequest, httpResponse, res.token(), Duration.ofMillis(jwtProperties.getExpirationMs()));
+            activityLogService.log(res.email(), "LOGIN", "AUTH", "User logged into library portal");
+            return ResponseEntity.ok(res);
+        } catch (AuthenticationException ex) {
+            loginAttemptService.recordFailure(clientIp, request.email());
+            activityLogService.log(request.email(), "LOGIN_FAILED", "AUTH", "Invalid login credentials from " + clientIp);
+            throw ex;
+        }
     }
 
     @PostMapping("/register")
@@ -121,8 +147,12 @@ public class AuthController {
 
     @PostMapping("/reset-password-otp")
     @Operation(summary = "Verify 6-digit OTP and set a new password")
-    public ResponseEntity<AuthDtos.MessageResponse> resetPasswordOtp(@Valid @RequestBody AuthDtos.ResetPasswordOtpRequest request) {
+    public ResponseEntity<AuthDtos.MessageResponse> resetPasswordOtp(
+            @Valid @RequestBody AuthDtos.ResetPasswordOtpRequest request,
+            HttpServletRequest httpRequest) {
         AuthDtos.MessageResponse res = authService.resetPasswordWithOtp(request);
+        authService.findUserByIdentifier(request.identifier())
+                .ifPresent(u -> loginAttemptService.recordSuccess(httpRequest.getRemoteAddr(), u.getEmail()));
         activityLogService.log(request.identifier(), "PASSWORD_RESET_OTP", "AUTH", "Password reset verified via 6-digit OTP");
         return ResponseEntity.ok(res);
     }

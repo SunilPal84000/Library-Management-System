@@ -164,6 +164,9 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
         user.setActive(active);
+        if (!active) {
+            user.incrementTokenVersion();
+        }
         userRepository.save(user);
     }
 

@@ -319,6 +319,13 @@ public class ReportService {
 
     private String csv(String val) {
         if (val == null) return "\"\"";
-        return "\"" + val.replace("\"", "\"\"") + "\"";
+        String safe = val;
+        if (!safe.isEmpty()) {
+            char first = safe.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+                safe = "'" + safe;
+            }
+        }
+        return "\"" + safe.replace("\"", "\"\"") + "\"";
     }
 }

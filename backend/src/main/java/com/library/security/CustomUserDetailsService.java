@@ -28,11 +28,12 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .map(role -> new SimpleGrantedAuthority(role.getName().name()))
                 .collect(Collectors.toSet());
 
-        return org.springframework.security.core.userdetails.User.builder()
-                .username(user.getEmail())
-                .password(user.getPasswordHash())
-                .disabled(!user.isActive())
-                .authorities(authorities)
-                .build();
+        return new SecurityUser(
+                user.getEmail(),
+                user.getPasswordHash(),
+                user.isActive(),
+                user.getTokenVersion(),
+                authorities
+        );
     }
 }

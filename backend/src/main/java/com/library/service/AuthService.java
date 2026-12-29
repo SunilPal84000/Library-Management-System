@@ -91,7 +91,7 @@ public class AuthService {
             }
         }
 
-        String token = jwtService.generateToken(user.getEmail(), roleNames, user.getId());
+        String token = jwtService.generateToken(user.getEmail(), roleNames, user.getId(), user.getTokenVersion());
 
         return new AuthDtos.AuthResponse(token, user.getEmail(), user.getFullName(), roleNames, user.getId(), profileId, code);
     }
@@ -127,7 +127,7 @@ public class AuthService {
         student = studentRepository.save(student);
 
         Set<String> roleNames = Set.of(RoleName.ROLE_STUDENT.name());
-        String token = jwtService.generateToken(user.getEmail(), roleNames, user.getId());
+        String token = jwtService.generateToken(user.getEmail(), roleNames, user.getId(), user.getTokenVersion());
 
         return new AuthDtos.AuthResponse(token, user.getEmail(), user.getFullName(), roleNames, user.getId(), student.getId(), student.getStudentCode());
     }
@@ -161,6 +161,7 @@ public class AuthService {
 
         User user = resetToken.getUser();
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.incrementTokenVersion();
         userRepository.save(user);
 
         resetToken.setUsed(true);
@@ -274,6 +275,7 @@ public class AuthService {
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.incrementTokenVersion();
         userRepository.save(user);
 
         resetToken.setUsed(true);
@@ -348,8 +350,15 @@ public class AuthService {
         return new AuthDtos.AuthResponse(null, user.getEmail(), user.getFullName(), roleNames, user.getId(), profileId, code);
     }
 
+    @Transactional
     public AuthDtos.MessageResponse logout(String email) {
-        return new AuthDtos.MessageResponse("Logged out successfully for " + email + ". Discard JWT token on client.");
+        if (email != null && !"anonymous".equalsIgnoreCase(email)) {
+            userRepository.findByEmailIgnoreCase(email).ifPresent(user -> {
+                user.incrementTokenVersion();
+                userRepository.save(user);
+            });
+        }
+        return new AuthDtos.MessageResponse("Logged out successfully for " + email + ". Session invalidated.");
     }
 
     private String generateUniqueStudentCode() {
