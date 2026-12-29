@@ -104,13 +104,7 @@ public class DashboardController {
     @Operation(summary = "Get Admin Gmail / Mobile Number recovery settings and OTP gateway status")
     public ResponseEntity<AuthDtos.AdminRecoveryProfileResponse> getAdminRecoveryProfile(
             @AuthenticationPrincipal UserDetails userDetails) {
-        User admin = userRepository.findByEmailIgnoreCase(userDetails.getUsername()).orElseThrow();
-        return ResponseEntity.ok(new AuthDtos.AdminRecoveryProfileResponse(
-                admin.getEmail(),
-                admin.getRecoveryEmail(),
-                admin.getPhone(),
-                authService.getOtpChannels()
-        ));
+        return ResponseEntity.ok(authService.getRecoveryProfile(userDetails.getUsername()));
     }
 
     @PutMapping("/admin/profile/recovery")
@@ -119,27 +113,7 @@ public class DashboardController {
     public ResponseEntity<AuthDtos.AdminRecoveryProfileResponse> updateAdminRecoveryProfile(
             @Valid @RequestBody AuthDtos.AdminRecoveryUpdateRequest req,
             @AuthenticationPrincipal UserDetails userDetails) {
-        User admin = userRepository.findByEmailIgnoreCase(userDetails.getUsername()).orElseThrow();
-
-        String recEmail = req.recoveryEmail() != null && !req.recoveryEmail().isBlank()
-                ? req.recoveryEmail().trim().toLowerCase() : null;
-        String phone = req.phone() != null && !req.phone().isBlank()
-                ? req.phone().trim() : null;
-
-        if (phone != null && phone.replaceAll("[^0-9]", "").length() < 10) {
-            throw new BadRequestException("Please enter a valid 10+ digit mobile number (e.g. +919876543210).");
-        }
-
-        admin.setRecoveryEmail(recEmail);
-        admin.setPhone(phone);
-        admin = userRepository.save(admin);
-
-        return ResponseEntity.ok(new AuthDtos.AdminRecoveryProfileResponse(
-                admin.getEmail(),
-                admin.getRecoveryEmail(),
-                admin.getPhone(),
-                authService.getOtpChannels()
-        ));
+        return ResponseEntity.ok(authService.updateRecoveryProfile(userDetails.getUsername(), req));
     }
 
     private Long getStudentProfileId(UserDetails ud) {

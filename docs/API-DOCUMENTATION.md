@@ -20,6 +20,7 @@ Authorization: Bearer <jwt_token>
 - `POST /api/auth/forgot-password` — Generate SHA-256-hashed password reset token (`200 OK`)
 - `POST /api/auth/reset-password` — Reset password using reset token (`200 OK` / `400 Bad Request`)
 - `GET /api/auth/otp-channels` — Check Gmail SMTP and SMS gateway configuration status (`200 OK`)
+- `GET /api/auth/recovery-profile` & `PUT /api/auth/recovery-profile` — View/update recovery Gmail & Mobile Number for any authenticated user (Admin, Librarian, Student)
 - `POST /api/auth/forgot-password-otp` — Generate 6-digit OTP & send to Gmail/Email or Mobile Number (`200 OK`)
 - `POST /api/auth/reset-password-otp` — Verify 6-digit OTP (max 5 attempts) & set new BCrypt password (`200 OK` / `400 Bad Request`)
 

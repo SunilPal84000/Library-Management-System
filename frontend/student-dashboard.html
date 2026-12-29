@@ -271,22 +271,27 @@
 
         <!-- TAB: PROFILE -->
         <div id="tab-profile" class="tab-pane d-none">
-          <div class="card card-custom" style="max-width: 650px;">
-            <div class="card-header"><span>My Profile Information</span></div>
-            <div class="p-4">
-              <form id="profileForm">
-                <div class="row g-3">
-                  <div class="col-md-6"><label class="form-label small fw-medium">First Name</label><input type="text" id="profFirst" class="form-control" required></div>
-                  <div class="col-md-6"><label class="form-label small fw-medium">Last Name</label><input type="text" id="profLast" class="form-control" required></div>
-                  <div class="col-md-6"><label class="form-label small fw-medium">Phone</label><input type="tel" id="profPhone" class="form-control"></div>
-                  <div class="col-md-6"><label class="form-label small fw-medium">Department</label><input type="text" id="profDept" class="form-control"></div>
-                  <div class="col-md-6"><label class="form-label small fw-medium">Semester</label><input type="text" id="profSem" class="form-control"></div>
-                  <div class="col-md-6"><label class="form-label small fw-medium">Student Code</label><input type="text" id="profCode" class="form-control" disabled></div>
-                  <div class="col-md-12"><label class="form-label small fw-medium">Residential Address</label><textarea id="profAddress" class="form-control" rows="2"></textarea></div>
+          <div class="row g-4">
+            <div class="col-lg-6">
+              <div class="card card-custom mb-0">
+                <div class="card-header"><span>My Profile Information</span></div>
+                <div class="p-4">
+                  <form id="profileForm">
+                    <div class="row g-3">
+                      <div class="col-md-6"><label class="form-label small fw-medium">First Name</label><input type="text" id="profFirst" class="form-control" required></div>
+                      <div class="col-md-6"><label class="form-label small fw-medium">Last Name</label><input type="text" id="profLast" class="form-control" required></div>
+                      <div class="col-md-6"><label class="form-label small fw-medium">Phone</label><input type="tel" id="profPhone" class="form-control"></div>
+                      <div class="col-md-6"><label class="form-label small fw-medium">Department</label><input type="text" id="profDept" class="form-control"></div>
+                      <div class="col-md-6"><label class="form-label small fw-medium">Semester</label><input type="text" id="profSem" class="form-control"></div>
+                      <div class="col-md-6"><label class="form-label small fw-medium">Student Code</label><input type="text" id="profCode" class="form-control" disabled></div>
+                      <div class="col-md-12"><label class="form-label small fw-medium">Residential Address</label><textarea id="profAddress" class="form-control" rows="2"></textarea></div>
+                    </div>
+                    <button type="submit" class="btn btn-primary mt-4 px-4">Update Profile</button>
+                  </form>
                 </div>
-                <button type="submit" class="btn btn-primary mt-4 px-4">Update Profile</button>
-              </form>
+              </div>
             </div>
+            <div class="col-lg-6" id="studentOtpRecoveryContainer"></div>
           </div>
         </div>
 
@@ -882,6 +887,13 @@
       } catch (err) {
         Toast.show(err.message, 'danger');
       }
+      if (window.OtpRecoveryWidget) {
+        OtpRecoveryWidget.mount('studentOtpRecoveryContainer', () => {
+          API.get('/student/profile').then(p => {
+            document.getElementById('profPhone').value = p.phone || '';
+          }).catch(() => {});
+        });
+      }
     }
 
     document.getElementById('profileForm').addEventListener('submit', async (e) => {
@@ -897,6 +909,7 @@
       try {
         await API.put('/student/profile', payload);
         Toast.show('Profile updated successfully.');
+        if (window.OtpRecoveryWidget) OtpRecoveryWidget.mount('studentOtpRecoveryContainer');
       } catch (err) {
         Toast.show(err.message, 'danger');
       }

@@ -361,6 +361,54 @@ public class AuthService {
         return new AuthDtos.MessageResponse("Logged out successfully for " + email + ". Session invalidated.");
     }
 
+    public AuthDtos.AdminRecoveryProfileResponse getRecoveryProfile(String email) {
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + email));
+        return new AuthDtos.AdminRecoveryProfileResponse(
+                user.getEmail(),
+                user.getRecoveryEmail(),
+                user.getPhone(),
+                getOtpChannels()
+        );
+    }
+
+    @Transactional
+    public AuthDtos.AdminRecoveryProfileResponse updateRecoveryProfile(String email, AuthDtos.AdminRecoveryUpdateRequest req) {
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + email));
+
+        String recEmail = req.recoveryEmail() != null && !req.recoveryEmail().isBlank()
+                ? req.recoveryEmail().trim().toLowerCase() : null;
+        String phone = req.phone() != null && !req.phone().isBlank()
+                ? req.phone().trim() : null;
+
+        if (phone != null && phone.replaceAll("[^0-9]", "").length() < 10) {
+            throw new BadRequestException("Please enter a valid 10+ digit mobile number (e.g. +919876543210).");
+        }
+
+        user.setRecoveryEmail(recEmail);
+        user.setPhone(phone);
+        user = userRepository.save(user);
+
+        // Sync phone onto Student or Librarian profile if present
+        final String syncedPhone = phone;
+        studentRepository.findByUserId(user.getId()).ifPresent(s -> {
+            s.setPhone(syncedPhone);
+            studentRepository.save(s);
+        });
+        librarianRepository.findByUserId(user.getId()).ifPresent(l -> {
+            l.setPhone(syncedPhone);
+            librarianRepository.save(l);
+        });
+
+        return new AuthDtos.AdminRecoveryProfileResponse(
+                user.getEmail(),
+                user.getRecoveryEmail(),
+                user.getPhone(),
+                getOtpChannels()
+        );
+    }
+
     private String generateUniqueStudentCode() {
         String code;
         do {

@@ -183,6 +183,7 @@ public class UserService {
         studentRepository.save(student);
         User user = student.getUser();
         user.setActive(false);
+        user.incrementTokenVersion();
         userRepository.save(user);
     }
 

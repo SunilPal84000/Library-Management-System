@@ -107,6 +107,27 @@ public class AuthController {
         return ResponseEntity.ok(authService.getCurrentUser(userDetails.getUsername()));
     }
 
+    @GetMapping("/recovery-profile")
+    @Operation(summary = "Get logged-in user's Gmail & Mobile Number recovery settings and OTP gateway status")
+    public ResponseEntity<AuthDtos.AdminRecoveryProfileResponse> getRecoveryProfile(
+            @AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            return ResponseEntity.status(401).build();
+        }
+        return ResponseEntity.ok(authService.getRecoveryProfile(userDetails.getUsername()));
+    }
+
+    @PutMapping("/recovery-profile")
+    @Operation(summary = "Update logged-in user's Gmail & Mobile Number for OTP password reset")
+    public ResponseEntity<AuthDtos.AdminRecoveryProfileResponse> updateRecoveryProfile(
+            @Valid @RequestBody AuthDtos.AdminRecoveryUpdateRequest req,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            return ResponseEntity.status(401).build();
+        }
+        return ResponseEntity.ok(authService.updateRecoveryProfile(userDetails.getUsername(), req));
+    }
+
     @PostMapping("/logout")
     @Operation(summary = "Logout current user, clear HttpOnly JWT cookie, and record audit log")
     public ResponseEntity<AuthDtos.MessageResponse> logout(

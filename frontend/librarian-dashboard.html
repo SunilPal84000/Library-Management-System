@@ -27,6 +27,7 @@
         <li><a href="#" onclick="showTab('students')"><i class="bi bi-mortarboard"></i> Student Directory</a></li>
         <li><a href="#" onclick="showTab('fines')"><i class="bi bi-cash-coin"></i> Fines & Overdues</a></li>
         <li><a href="#" onclick="showTab('receipts')"><i class="bi bi-receipt"></i> Issue Payment Receipt</a></li>
+        <li><a href="#" onclick="showTab('profile')"><i class="bi bi-shield-lock"></i> My Profile &amp; OTP</a></li>
         <li class="sidebar-section-label">Dedicated Workspaces</li>
         <li><a href="books.html"><i class="bi bi-journals"></i> Full Book Catalog</a></li>
         <li><a href="students.html"><i class="bi bi-people"></i> Student Registry</a></li>
@@ -204,6 +205,11 @@
           </div>
         </div>
 
+        <!-- TAB: PROFILE & OTP RECOVERY -->
+        <div id="tab-profile" class="tab-pane d-none">
+          <div style="max-width: 650px;" id="librarianOtpRecoveryContainer"></div>
+        </div>
+
       </div>
     </main>
   </div>
@@ -315,6 +321,7 @@
       if (name === 'students') loadLibStudents();
       if (name === 'fines') loadLibFines();
       if (name === 'receipts') loadStudentsDropdown();
+      if (name === 'profile' && window.OtpRecoveryWidget) OtpRecoveryWidget.mount('librarianOtpRecoveryContainer');
       if (typeof UIHelpers !== 'undefined') UIHelpers.closeSidebar();
     }
 

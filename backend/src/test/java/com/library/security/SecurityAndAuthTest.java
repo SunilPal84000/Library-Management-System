@@ -374,4 +374,36 @@ class SecurityAndAuthTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"));
     }
+
+    @Test
+    @DisplayName("Should allow Student and Librarian roles to configure OTP recovery Gmail and Mobile Number via /api/auth/recovery-profile")
+    void testUniversalRecoveryProfileForStudentAndLibrarian() throws Exception {
+        for (String[] creds : new String[][]{
+                {"student@library.edu", "Student@2026!", "stu.rec@gmail.com", "+91 9811111111"},
+                {"librarian@library.edu", "Librarian@2026!", "lib.rec@gmail.com", "+91 9822222222"}
+        }) {
+            Cookie jwt = mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + creds[0] + "\",\"password\":\"" + creds[1] + "\"}"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getCookie(JwtAuthenticationFilter.JWT_COOKIE_NAME);
+
+            MvcResult csrfRes = mockMvc.perform(get("/api/auth/csrf").cookie(jwt)).andReturn();
+            Cookie xsrf = csrfRes.getResponse().getCookie("XSRF-TOKEN");
+            String csrfVal = objectMapper.readTree(csrfRes.getResponse().getContentAsString()).get("token").asText();
+
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/auth/recovery-profile")
+                            .cookie(jwt, xsrf)
+                            .header("X-XSRF-TOKEN", csrfVal)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"recoveryEmail\":\"" + creds[2] + "\",\"phone\":\"" + creds[3] + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.recoveryEmail").value(creds[2]))
+                    .andExpect(jsonPath("$.phone").value(creds[3]));
+
+            mockMvc.perform(get("/api/auth/recovery-profile").cookie(jwt))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.recoveryEmail").value(creds[2]));
+        }
+    }
 }
