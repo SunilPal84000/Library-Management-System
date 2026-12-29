@@ -1,0 +1,6 @@
+.git/
+.env
+.maven/
+logs/
+*.log
+backend/target/

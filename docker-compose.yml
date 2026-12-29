@@ -47,7 +47,7 @@ services:
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
       APP_SEED_ENABLED: ${APP_SEED_ENABLED:-false}
       FRONTEND_STATIC_LOCATIONS: ""
-      LIBRARY_NAME: ${LIBRARY_NAME:-Apex Central Academic Library}
+      LIBRARY_NAME: ${LIBRARY_NAME:-LibraNova}
       LIBRARY_ADDRESS: ${LIBRARY_ADDRESS:-Knowledge Park III, Institutional Area, Greater Noida, UP - 201306}
       FINE_PER_DAY: ${FINE_PER_DAY:-10.00}
       DEFAULT_ISSUE_DAYS: ${DEFAULT_ISSUE_DAYS:-14}
@@ -56,6 +56,14 @@ services:
       GATEWAY_KEY_ID: ${GATEWAY_KEY_ID:-}
       GATEWAY_KEY_SECRET: ${GATEWAY_KEY_SECRET:-}
       GATEWAY_CURRENCY: ${GATEWAY_CURRENCY:-INR}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      SMS_TWILIO_SID: ${SMS_TWILIO_SID:-}
+      SMS_TWILIO_TOKEN: ${SMS_TWILIO_TOKEN:-}
+      SMS_TWILIO_FROM: ${SMS_TWILIO_FROM:-}
+      OTP_DEV_PREVIEW: ${OTP_DEV_PREVIEW:-false}
       LOG_FILE: /app/logs/library-prod.log
     volumes:
       - backend_logs:/app/logs
