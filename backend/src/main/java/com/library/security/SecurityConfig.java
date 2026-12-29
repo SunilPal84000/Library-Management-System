@@ -37,7 +37,9 @@ public class SecurityConfig {
             "/api/auth/login",
             "/api/auth/register",
             "/api/auth/forgot-password",
-            "/api/auth/reset-password"
+            "/api/auth/reset-password",
+            "/api/auth/forgot-password-otp",
+            "/api/auth/reset-password-otp"
     );
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -126,6 +128,7 @@ public class SecurityConfig {
                         // Public Authentication & Catalog APIs
                         .requestMatchers("/api/auth/login", "/api/auth/register",
                                 "/api/auth/forgot-password", "/api/auth/reset-password",
+                                "/api/auth/otp-channels", "/api/auth/forgot-password-otp", "/api/auth/reset-password-otp",
                                 "/api/auth/csrf", "/api/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/public/**").permitAll()
                         // Protected APIs

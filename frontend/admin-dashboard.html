@@ -310,37 +310,70 @@
 
         <!-- TAB: SETTINGS -->
         <div id="tab-settings" class="tab-pane d-none">
-          <div class="card card-custom" style="max-width: 650px;">
-            <div class="card-header"><span>Library System Configuration</span></div>
-            <div class="p-4">
-              <div class="mb-3">
-                <label class="form-label small fw-semibold">Overdue Fine Rate (₹ per Day)</label>
-                <div class="input-group">
-                  <input type="number" id="setting-fine" class="form-control" step="0.5" value="10.00">
-                  <button class="btn btn-outline-primary" onclick="updateSetting('FINE_PER_DAY', 'setting-fine')">Save</button>
+          <div class="row g-4">
+            <div class="col-lg-6">
+              <div class="card card-custom mb-0">
+                <div class="card-header"><span>Library System Configuration</span></div>
+                <div class="p-4">
+                  <div class="mb-3">
+                    <label class="form-label small fw-semibold">Overdue Fine Rate (₹ per Day)</label>
+                    <div class="input-group">
+                      <input type="number" id="setting-fine" class="form-control" step="0.5" value="10.00">
+                      <button class="btn btn-outline-primary" onclick="updateSetting('FINE_PER_DAY', 'setting-fine')">Save</button>
+                    </div>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label small fw-semibold">Default Loan Duration (Days)</label>
+                    <div class="input-group">
+                      <input type="number" id="setting-days" class="form-control" value="14">
+                      <button class="btn btn-outline-primary" onclick="updateSetting('DEFAULT_ISSUE_DAYS', 'setting-days')">Save</button>
+                    </div>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label small fw-semibold">Max Books Per Student</label>
+                    <div class="input-group">
+                      <input type="number" id="setting-max" class="form-control" value="4">
+                      <button class="btn btn-outline-primary" onclick="updateSetting('MAX_BOOKS_STUDENT', 'setting-max')">Save</button>
+                    </div>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label small fw-semibold">Library UPI ID (for Student QR Payments)</label>
+                    <div class="input-group">
+                      <input type="text" id="setting-upi" class="form-control" placeholder="e.g. libranova@okaxis">
+                      <button class="btn btn-outline-primary" onclick="updateSetting('LIBRARY_UPI_ID', 'setting-upi')">Save</button>
+                    </div>
+                    <small class="text-muted">Required to enable dynamic UPI QR codes on the Student Dashboard.</small>
+                  </div>
                 </div>
               </div>
-              <div class="mb-3">
-                <label class="form-label small fw-semibold">Default Loan Duration (Days)</label>
-                <div class="input-group">
-                  <input type="number" id="setting-days" class="form-control" value="14">
-                  <button class="btn btn-outline-primary" onclick="updateSetting('DEFAULT_ISSUE_DAYS', 'setting-days')">Save</button>
+            </div>
+            <div class="col-lg-6">
+              <div class="card card-custom mb-0">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                  <span>Admin Recovery Contact (Forgot Password OTP)</span>
+                  <span class="badge bg-secondary" id="adminOtpStatusBadge">Checking...</span>
                 </div>
-              </div>
-              <div class="mb-3">
-                <label class="form-label small fw-semibold">Max Books Per Student</label>
-                <div class="input-group">
-                  <input type="number" id="setting-max" class="form-control" value="4">
-                  <button class="btn btn-outline-primary" onclick="updateSetting('MAX_BOOKS_STUDENT', 'setting-max')">Save</button>
-                </div>
-              </div>
-              <div class="mb-3">
-                <label class="form-label small fw-semibold">Library UPI ID (for Student QR Payments)</label>
-                <div class="input-group">
-                  <input type="text" id="setting-upi" class="form-control" placeholder="e.g. libranova@okaxis">
-                  <button class="btn btn-outline-primary" onclick="updateSetting('LIBRARY_UPI_ID', 'setting-upi')">Save</button>
-                </div>
-                <small class="text-muted">Required to enable dynamic UPI QR codes on the Student Dashboard.</small>
+                <form class="p-4" onsubmit="saveAdminRecovery(event)">
+                  <div class="mb-3">
+                    <label class="form-label small fw-semibold">Admin Login Email</label>
+                    <input type="text" id="adminRecoveryLoginEmail" class="form-control" disabled>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label small fw-semibold">Recovery Gmail Address (for Email OTP)</label>
+                    <input type="email" id="adminRecoveryEmail" class="form-control" placeholder="yourname@gmail.com">
+                    <small class="text-muted">If blank, OTP uses Admin Login Email.</small>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label small fw-semibold">Admin Mobile Number (for SMS OTP)</label>
+                    <input type="tel" id="adminRecoveryPhone" class="form-control" placeholder="+91 9876543210">
+                  </div>
+                  <button type="submit" id="saveRecoveryBtn" class="btn btn-primary w-100">
+                    <i class="bi bi-shield-check me-1"></i> Save Recovery Contact
+                  </button>
+                  <div class="alert alert-light border small mt-3 mb-0" id="adminOtpGatewayNote">
+                    To receive real OTPs on Gmail/Phone, set <code>MAIL_HOST=smtp.gmail.com</code>, <code>MAIL_USERNAME</code>, <code>MAIL_PASSWORD</code> (Gmail App Password) and/or <code>SMS_TWILIO_*</code> in <code>.env</code>.
+                  </div>
+                </form>
               </div>
             </div>
           </div>
@@ -1022,16 +1055,57 @@
 
     async function loadAdminSettings() {
       try {
-        const settings = await API.get('/admin/settings');
+        const [settings, rec] = await Promise.all([
+          API.get('/admin/settings'),
+          API.get('/admin/profile/recovery')
+        ]);
         const map = {};
         settings.forEach(s => { map[s.key] = s.value; });
         if (map.FINE_PER_DAY) document.getElementById('setting-fine').value = map.FINE_PER_DAY;
         if (map.DEFAULT_ISSUE_DAYS) document.getElementById('setting-days').value = map.DEFAULT_ISSUE_DAYS;
         if (map.MAX_BOOKS_STUDENT) document.getElementById('setting-max').value = map.MAX_BOOKS_STUDENT;
         if (map.LIBRARY_UPI_ID !== undefined) document.getElementById('setting-upi').value = map.LIBRARY_UPI_ID;
+
+        document.getElementById('adminRecoveryLoginEmail').value = rec.loginEmail || '';
+        document.getElementById('adminRecoveryEmail').value = rec.recoveryEmail || '';
+        document.getElementById('adminRecoveryPhone').value = rec.phone || '';
+
+        const ch = rec.otpChannels || {};
+        const badge = document.getElementById('adminOtpStatusBadge');
+        if (ch.emailConfigured && ch.smsConfigured) {
+          badge.className = 'badge bg-success';
+          badge.textContent = 'Gmail + SMS Live';
+        } else if (ch.emailConfigured) {
+          badge.className = 'badge bg-success';
+          badge.textContent = 'Gmail Live (SMS Unconfigured)';
+        } else if (ch.smsConfigured) {
+          badge.className = 'badge bg-info text-dark';
+          badge.textContent = 'SMS Live (Gmail Unconfigured)';
+        } else {
+          badge.className = 'badge bg-warning text-dark';
+          badge.textContent = ch.devPreviewEnabled ? 'Dev Preview Mode' : 'Not Configured';
+        }
       } catch (err) {
         console.error('Failed loading settings:', err);
       }
+    }
+
+    async function saveAdminRecovery(e) {
+      e.preventDefault();
+      const btn = document.getElementById('saveRecoveryBtn');
+      const payload = {
+        recoveryEmail: document.getElementById('adminRecoveryEmail').value.trim() || null,
+        phone: document.getElementById('adminRecoveryPhone').value.trim() || null
+      };
+      await UIHelpers.withButtonLoading(btn, 'Saving...', async () => {
+        try {
+          await API.put('/admin/profile/recovery', payload);
+          Toast.show('Admin recovery Gmail & mobile number saved!', 'success');
+          loadAdminSettings();
+        } catch (err) {
+          Toast.show(err.message, 'danger');
+        }
+      });
     }
 
     async function updateSetting(key, inputId) {

@@ -27,6 +27,12 @@ public class User {
     @Column(name = "last_name", nullable = false, length = 60)
     private String lastName;
 
+    @Column(length = 25)
+    private String phone;
+
+    @Column(name = "recovery_email", length = 150)
+    private String recoveryEmail;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -74,6 +80,12 @@ public class User {
 
     public String getLastName() { return lastName; }
     public void setLastName(String lastName) { this.lastName = lastName; }
+
+    public String getPhone() { return phone; }
+    public void setPhone(String phone) { this.phone = phone; }
+
+    public String getRecoveryEmail() { return recoveryEmail; }
+    public void setRecoveryEmail(String recoveryEmail) { this.recoveryEmail = recoveryEmail; }
 
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }

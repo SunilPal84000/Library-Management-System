@@ -50,40 +50,62 @@
     </div>
   </div>
 
-  <!-- Forgot & Reset Password Modal -->
+  <!-- Forgot & Reset Password OTP Modal -->
   <div class="modal fade" id="forgotModal" tabindex="-1">
     <div class="modal-dialog">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold">Password Reset Assistance</h5>
+          <h5 class="modal-title fw-bold"><i class="bi bi-shield-lock text-primary me-2"></i>Forgot Password (OTP Verification)</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body">
-          <!-- Step 1: Request Reset Token -->
+          <!-- Step 1: Choose Channel & Send 6-Digit OTP -->
           <div id="forgotStep1">
-            <p class="small text-muted">Step 1: Enter your registered email address to generate a secure password reset token.</p>
-            <div class="mb-3">
-              <label class="form-label small fw-medium">Email Address</label>
-              <input type="email" id="forgotEmail" class="form-control" placeholder="user@library.edu" required>
+            <p class="small text-muted mb-2">Step 1: Choose where to receive your 6-digit OTP (Admin Gmail/Email or Mobile Number).</p>
+            <div class="btn-group w-100 mb-3" role="group">
+              <input type="radio" class="btn-check" name="otpChannel" id="otpChannelEmail" value="EMAIL" checked onchange="toggleOtpPlaceholder()">
+              <label class="btn btn-outline-primary btn-sm" for="otpChannelEmail"><i class="bi bi-envelope me-1"></i> Gmail / Email OTP</label>
+              <input type="radio" class="btn-check" name="otpChannel" id="otpChannelSms" value="SMS" onchange="toggleOtpPlaceholder()">
+              <label class="btn btn-outline-primary btn-sm" for="otpChannelSms"><i class="bi bi-phone me-1"></i> Mobile SMS OTP</label>
             </div>
-            <button type="button" id="forgotBtn" class="btn btn-primary w-100">Generate Reset Token</button>
+            <div class="mb-3">
+              <label class="form-label small fw-medium" id="forgotIdLabel">Registered Gmail / Email Address</label>
+              <input type="text" id="forgotIdentifier" class="form-control" placeholder="admin@library.edu or yourname@gmail.com" required>
+            </div>
+            <button type="button" id="forgotOtpBtn" class="btn btn-primary w-100">
+              <i class="bi bi-send me-1"></i> Send 6-Digit OTP
+            </button>
           </div>
 
-          <div id="resetResult" class="alert d-none small mt-3"></div>
+          <div id="resetResult" class="alert d-none small mt-3 mb-0"></div>
 
-          <!-- Step 2: Enter Token & New Password -->
+          <!-- Step 2: Fill OTP & Generate/Set New Password -->
           <hr class="my-3">
           <div id="forgotStep2">
-            <p class="small text-muted mb-2">Step 2: Paste your reset token and set a new password.</p>
+            <p class="small text-muted mb-2">Step 2: Enter the 6-digit OTP and set/generate your new password.</p>
             <div class="mb-2">
-              <label class="form-label small fw-medium">Reset Token</label>
-              <input type="text" id="resetTokenInput" class="form-control font-monospace" placeholder="Paste reset token here">
+              <label class="form-label small fw-medium">6-Digit OTP Code</label>
+              <input type="text" id="resetOtpInput" class="form-control font-monospace text-center fs-5 tracking-wide" maxlength="6" pattern="\d{6}" placeholder="6-digit OTP">
+            </div>
+            <div class="mb-2">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <label class="form-label small fw-medium mb-0">New Password (min 6 chars)</label>
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="generateStrongPassword()">
+                  <i class="bi bi-magic me-1"></i>Auto-Generate Strong Password
+                </button>
+              </div>
+              <div class="input-group">
+                <input type="password" id="resetNewPassword" class="form-control" minlength="6" placeholder="Enter or generate new password">
+                <button class="btn btn-outline-secondary" type="button" onclick="toggleResetPwVisibility()" title="Show/Hide Password"><i class="bi bi-eye" id="resetEyeIcon"></i></button>
+              </div>
             </div>
             <div class="mb-3">
-              <label class="form-label small fw-medium">New Password (min 6 chars)</label>
-              <input type="password" id="resetNewPassword" class="form-control" minlength="6" placeholder="Enter new password">
+              <label class="form-label small fw-medium">Confirm New Password</label>
+              <input type="password" id="resetConfirmPassword" class="form-control" minlength="6" placeholder="Re-enter new password">
             </div>
-            <button type="button" id="resetConfirmBtn" class="btn btn-success w-100">Reset Password</button>
+            <button type="button" id="resetConfirmBtn" class="btn btn-success w-100 fw-semibold">
+              <i class="bi bi-check2-circle me-1"></i> Verify OTP &amp; Save New Password
+            </button>
           </div>
         </div>
         <div class="modal-footer">
@@ -125,50 +147,104 @@
       }
     });
 
-    document.getElementById('forgotBtn').addEventListener('click', async () => {
-      const email = document.getElementById('forgotEmail').value.trim();
+    function toggleOtpPlaceholder() {
+      const isSms = document.getElementById('otpChannelSms').checked;
+      document.getElementById('forgotIdLabel').textContent = isSms
+        ? 'Registered Mobile Number (or Account Email)'
+        : 'Registered Gmail / Email Address';
+      document.getElementById('forgotIdentifier').placeholder = isSms
+        ? '+91 9876543210'
+        : 'admin@library.edu or yourname@gmail.com';
+    }
+
+    function toggleResetPwVisibility() {
+      const inp = document.getElementById('resetNewPassword');
+      const conf = document.getElementById('resetConfirmPassword');
+      const icon = document.getElementById('resetEyeIcon');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      conf.type = show ? 'text' : 'password';
+      icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+    }
+
+    function generateStrongPassword() {
+      const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      const lower = 'abcdefghijkmnopqrstuvwxyz';
+      const nums = '23456789';
+      const syms = '@#$!%*';
+      const all = upper + lower + nums + syms;
+      const pick = (str) => str[Math.floor(Math.random() * str.length)];
+      let pw = pick(upper) + pick(lower) + pick(nums) + pick(syms);
+      for (let i = 0; i < 8; i++) pw += pick(all);
+      const pwInput = document.getElementById('resetNewPassword');
+      const confInput = document.getElementById('resetConfirmPassword');
+      pwInput.value = pw;
+      confInput.value = pw;
+      pwInput.type = 'text';
+      confInput.type = 'text';
+      document.getElementById('resetEyeIcon').className = 'bi bi-eye-slash';
+      Toast.show('Strong password generated! Save it before confirming.', 'info');
+    }
+
+    document.getElementById('forgotOtpBtn').addEventListener('click', async () => {
+      const identifier = document.getElementById('forgotIdentifier').value.trim();
+      const channel = document.getElementById('otpChannelSms').checked ? 'SMS' : 'EMAIL';
       const alertBox = document.getElementById('resetResult');
-      if (!email) {
-        Toast.show('Please provide your email address.', 'warning');
+      if (!identifier) {
+        Toast.show('Please enter your Gmail/Email or Mobile Number.', 'warning');
         return;
       }
 
+      const btn = document.getElementById('forgotOtpBtn');
+      btn.disabled = true;
       try {
-        const res = await API.post('/auth/forgot-password', { email });
-        alertBox.className = 'alert alert-success small mt-3';
-        alertBox.textContent = res.message;
-        alertBox.classList.remove('d-none');
-
-        // Auto-populate token field if returned for development convenience
-        const parts = res.message.split('token generated: ');
-        if (parts.length === 2) {
-          document.getElementById('resetTokenInput').value = parts[1].trim();
+        const res = await API.post('/auth/forgot-password-otp', { identifier, channel });
+        if (res.deliveryMode === 'DEV_PREVIEW' && res.devOtpPreview) {
+          alertBox.className = 'alert alert-warning small mt-3 mb-0';
+          alertBox.innerHTML = `<strong>${res.message}</strong><br>Dev OTP Preview (SMTP/SMS gateway not configured in <code>.env</code> yet): <span class="badge bg-dark fs-6 font-monospace">${res.devOtpPreview}</span>`;
+        } else {
+          alertBox.className = 'alert alert-success small mt-3 mb-0';
+          alertBox.textContent = res.message;
         }
+        alertBox.classList.remove('d-none');
       } catch (err) {
-        alertBox.className = 'alert alert-danger small mt-3';
+        alertBox.className = 'alert alert-danger small mt-3 mb-0';
         alertBox.textContent = err.message;
         alertBox.classList.remove('d-none');
+      } finally {
+        btn.disabled = false;
       }
     });
 
     document.getElementById('resetConfirmBtn').addEventListener('click', async () => {
-      const token = document.getElementById('resetTokenInput').value.trim();
+      const identifier = document.getElementById('forgotIdentifier').value.trim();
+      const otp = document.getElementById('resetOtpInput').value.trim();
       const newPassword = document.getElementById('resetNewPassword').value;
+      const confirmPassword = document.getElementById('resetConfirmPassword').value;
       const alertBox = document.getElementById('resetResult');
 
-      if (!token || newPassword.length < 6) {
-        Toast.show('Valid token and password (min 6 characters) are required.', 'warning');
+      if (!identifier || !/^\d{6}$/.test(otp)) {
+        Toast.show('Please enter your Gmail/Mobile and the 6-digit OTP.', 'warning');
+        return;
+      }
+      if (newPassword.length < 6) {
+        Toast.show('New password must be at least 6 characters.', 'warning');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        Toast.show('New password and Confirm password do not match.', 'warning');
         return;
       }
 
       try {
-        const res = await API.post('/auth/reset-password', { token, newPassword });
-        alertBox.className = 'alert alert-success small mt-3';
+        const res = await API.post('/auth/reset-password-otp', { identifier, otp, newPassword });
+        alertBox.className = 'alert alert-success small mt-3 mb-0';
         alertBox.textContent = res.message;
         alertBox.classList.remove('d-none');
-        Toast.show('Password updated! You can now sign in.', 'success');
+        document.getElementById('email').value = identifier.includes('@') ? identifier : '';
+        Toast.show('Password updated via OTP! You can now sign in.', 'success');
       } catch (err) {
-        alertBox.className = 'alert alert-danger small mt-3';
+        alertBox.className = 'alert alert-danger small mt-3 mb-0';
         alertBox.textContent = err.message;
         alertBox.classList.remove('d-none');
       }

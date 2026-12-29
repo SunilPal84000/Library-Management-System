@@ -19,10 +19,14 @@ Authorization: Bearer <jwt_token>
 - `POST /api/auth/logout` — Clear `HttpOnly` JWT cookie & log sign-out activity (`200 OK`)
 - `POST /api/auth/forgot-password` — Generate SHA-256-hashed password reset token (`200 OK`)
 - `POST /api/auth/reset-password` — Reset password using reset token (`200 OK` / `400 Bad Request`)
+- `GET /api/auth/otp-channels` — Check Gmail SMTP and SMS gateway configuration status (`200 OK`)
+- `POST /api/auth/forgot-password-otp` — Generate 6-digit OTP & send to Gmail/Email or Mobile Number (`200 OK`)
+- `POST /api/auth/reset-password-otp` — Verify 6-digit OTP (max 5 attempts) & set new BCrypt password (`200 OK` / `400 Bad Request`)
 
 ---
 
 ## 👥 2. Users & Roles (`/api/admin` & `/api/student/profile`)
+- `GET /api/admin/profile/recovery` & `PUT /api/admin/profile/recovery` — View/update Admin recovery Gmail & Mobile Number (`ROLE_ADMIN`)
 - `GET /api/admin/users` — List all users and assigned roles (`ROLE_ADMIN`)
 - `GET /api/admin/roles` — List system security roles (`ROLE_ADMIN`)
 - `PUT /api/admin/users/{userId}/roles` — Update user roles (`ROLE_ADMIN`)

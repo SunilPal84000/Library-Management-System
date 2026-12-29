@@ -26,6 +26,15 @@ public class PasswordResetToken {
     @Column(nullable = false)
     private boolean used = false;
 
+    @Column(name = "otp_mode", nullable = false)
+    private boolean otpMode = false;
+
+    @Column(nullable = false)
+    private int attempts = 0;
+
+    @Column(name = "delivery_channel", length = 20)
+    private String deliveryChannel;
+
     public boolean isExpired() {
         return LocalDateTime.now().isAfter(this.expiryDate);
     }
@@ -44,4 +53,13 @@ public class PasswordResetToken {
 
     public boolean isUsed() { return used; }
     public void setUsed(boolean used) { this.used = used; }
+
+    public boolean isOtpMode() { return otpMode; }
+    public void setOtpMode(boolean otpMode) { this.otpMode = otpMode; }
+
+    public int getAttempts() { return attempts; }
+    public void setAttempts(int attempts) { this.attempts = attempts; }
+
+    public String getDeliveryChannel() { return deliveryChannel; }
+    public void setDeliveryChannel(String deliveryChannel) { this.deliveryChannel = deliveryChannel; }
 }

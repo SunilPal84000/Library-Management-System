@@ -46,11 +46,15 @@ CREATE TABLE `users` (
     `password_hash` VARCHAR(255) NOT NULL,
     `first_name` VARCHAR(60) NOT NULL,
     `last_name` VARCHAR(60) NOT NULL,
+    `phone` VARCHAR(25) DEFAULT NULL,
+    `recovery_email` VARCHAR(150) DEFAULT NULL,
     `active` BIT(1) NOT NULL DEFAULT b'1',
     `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     PRIMARY KEY (`id`),
-    UNIQUE KEY `idx_users_email` (`email`)
+    UNIQUE KEY `idx_users_email` (`email`),
+    KEY `idx_users_phone` (`phone`),
+    KEY `idx_users_recovery_email` (`recovery_email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 3. USER_ROLES JUNCTION TABLE
@@ -235,6 +239,9 @@ CREATE TABLE `password_reset_tokens` (
     `user_id` BIGINT NOT NULL,
     `expiry_date` DATETIME(6) NOT NULL,
     `used` BIT(1) NOT NULL DEFAULT b'0',
+    `otp_mode` BIT(1) NOT NULL DEFAULT b'0',
+    `attempts` INT NOT NULL DEFAULT 0,
+    `delivery_channel` VARCHAR(20) DEFAULT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `idx_reset_token` (`token_hash`),
     KEY `fk_reset_user` (`user_id`),

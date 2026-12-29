@@ -216,4 +216,86 @@ class SecurityAndAuthTest {
         assertNotNull(cleared);
         assertEquals(0, cleared.getMaxAge());
     }
+
+    @Test
+    @DisplayName("Should support 6-digit OTP forgot/reset password via Gmail recovery email and mobile number with attempt lockout")
+    void testOtpForgotAndResetPasswordViaRecoveryEmailAndPhone() throws Exception {
+        // Admin saves recovery Gmail and Mobile Number
+        Cookie adminCookie = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"admin@library.edu\",\"password\":\"Admin@Library2026!\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getCookie(JwtAuthenticationFilter.JWT_COOKIE_NAME);
+
+        MvcResult csrfRes = mockMvc.perform(get("/api/auth/csrf").cookie(adminCookie)).andReturn();
+        Cookie xsrfCookie = csrfRes.getResponse().getCookie("XSRF-TOKEN");
+        String csrfVal = objectMapper.readTree(csrfRes.getResponse().getContentAsString()).get("token").asText();
+
+        mockMvc.perform(get("/api/admin/profile/recovery").cookie(adminCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loginEmail").value("admin@library.edu"));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admin/profile/recovery")
+                        .cookie(adminCookie, xsrfCookie)
+                        .header("X-XSRF-TOKEN", csrfVal)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"recoveryEmail\":\"sunil.admin@gmail.com\",\"phone\":\"+91 9876543211\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recoveryEmail").value("sunil.admin@gmail.com"))
+                .andExpect(jsonPath("$.phone").value("+91 9876543211"));
+
+        // Request OTP using recovery Gmail -> 200 OK
+        MvcResult otpEmailRes = mockMvc.perform(post("/api/auth/forgot-password-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"sunil.admin@gmail.com\",\"channel\":\"EMAIL\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveryMode").value("DEV_PREVIEW"))
+                .andReturn();
+        String otp1 = objectMapper.readTree(otpEmailRes.getResponse().getContentAsString()).get("devOtpPreview").asText();
+        assertEquals(6, otp1.length());
+
+        // Request OTP using mobile number (without +91 prefix) -> 200 OK & invalidates previous OTP
+        MvcResult otpSmsRes = mockMvc.perform(post("/api/auth/forgot-password-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"9876543211\",\"channel\":\"SMS\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveryMode").value("DEV_PREVIEW"))
+                .andReturn();
+        String otp2 = objectMapper.readTree(otpSmsRes.getResponse().getContentAsString()).get("devOtpPreview").asText();
+
+        // Wrong OTP fails (400)
+        mockMvc.perform(post("/api/auth/reset-password-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"9876543211\",\"otp\":\"000000\",\"newPassword\":\"Admin@NewPass99\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Correct OTP resets Admin password, then login with new password works, then restore original admin password
+        mockMvc.perform(post("/api/auth/reset-password-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"9876543211\",\"otp\":\"" + otp2 + "\",\"newPassword\":\"Admin@NewPass99\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"admin@library.edu\",\"password\":\"Admin@NewPass99\"}"))
+                .andExpect(status().isOk());
+
+        // Reusing same OTP fails
+        mockMvc.perform(post("/api/auth/reset-password-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"9876543211\",\"otp\":\"" + otp2 + "\",\"newPassword\":\"Admin@Library2026!\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Restore original seeded admin password so test order never affects other tests
+        MvcResult restoreOtpRes = mockMvc.perform(post("/api/auth/forgot-password-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"admin@library.edu\",\"channel\":\"EMAIL\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String otp3 = objectMapper.readTree(restoreOtpRes.getResponse().getContentAsString()).get("devOtpPreview").asText();
+        mockMvc.perform(post("/api/auth/reset-password-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"admin@library.edu\",\"otp\":\"" + otp3 + "\",\"newPassword\":\"Admin@Library2026!\"}"))
+                .andExpect(status().isOk());
+    }
 }

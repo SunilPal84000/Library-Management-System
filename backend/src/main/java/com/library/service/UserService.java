@@ -76,6 +76,7 @@ public class UserService {
         user.setPasswordHash(passwordEncoder.encode(req.password()));
         user.setFirstName(req.firstName().trim());
         user.setLastName(req.lastName().trim());
+        user.setPhone(req.phone() != null && !req.phone().isBlank() ? req.phone().trim() : null);
         user.setActive(true);
         user.setRoles(Set.of(studentRole));
         user = userRepository.save(user);
@@ -100,6 +101,7 @@ public class UserService {
         User user = student.getUser();
         user.setFirstName(req.firstName().trim());
         user.setLastName(req.lastName().trim());
+        user.setPhone(req.phone() != null && !req.phone().isBlank() ? req.phone().trim() : null);
         if (req.active() != null) {
             user.setActive(req.active());
         }
@@ -143,6 +145,7 @@ public class UserService {
         user.setPasswordHash(passwordEncoder.encode(req.password()));
         user.setFirstName(req.firstName().trim());
         user.setLastName(req.lastName().trim());
+        user.setPhone(req.phone() != null && !req.phone().isBlank() ? req.phone().trim() : null);
         user.setActive(true);
         user.setRoles(Set.of(librarianRole));
         user = userRepository.save(user);

@@ -55,6 +55,55 @@ public class AuthDtos {
             String newPassword
     ) {}
 
+    public record ForgotOtpRequest(
+            @NotBlank(message = "Gmail / Email or Mobile Number is required")
+            String identifier,
+
+            @NotBlank(message = "Delivery channel (EMAIL or SMS) is required")
+            String channel
+    ) {}
+
+    public record ResetPasswordOtpRequest(
+            @NotBlank(message = "Gmail / Email or Mobile Number is required")
+            String identifier,
+
+            @NotBlank(message = "6-digit OTP is required")
+            @jakarta.validation.constraints.Pattern(regexp = "\\d{6}", message = "OTP must be a 6-digit number")
+            String otp,
+
+            @NotBlank(message = "New password is required")
+            @Size(min = 6, max = 100, message = "New password must be at least 6 characters")
+            String newPassword
+    ) {}
+
+    public record OtpChannelStatusResponse(
+            boolean emailConfigured,
+            boolean smsConfigured,
+            boolean devPreviewEnabled
+    ) {}
+
+    public record ForgotOtpResponse(
+            String message,
+            String deliveryMode,
+            String maskedTarget,
+            String devOtpPreview
+    ) {}
+
+    public record AdminRecoveryProfileResponse(
+            String loginEmail,
+            String recoveryEmail,
+            String phone,
+            OtpChannelStatusResponse otpChannels
+    ) {}
+
+    public record AdminRecoveryUpdateRequest(
+            @Email(message = "Invalid Gmail / recovery email format")
+            String recoveryEmail,
+
+            @Size(max = 25, message = "Mobile number must not exceed 25 characters")
+            String phone
+    ) {}
+
     public record AuthResponse(
             String token,
             String email,

@@ -107,6 +107,26 @@ public class AuthController {
         return ResponseEntity.ok(authService.resetPassword(request));
     }
 
+    @GetMapping("/otp-channels")
+    @Operation(summary = "Check whether Gmail SMTP and Mobile SMS OTP delivery gateways are configured")
+    public ResponseEntity<AuthDtos.OtpChannelStatusResponse> getOtpChannels() {
+        return ResponseEntity.ok(authService.getOtpChannels());
+    }
+
+    @PostMapping("/forgot-password-otp")
+    @Operation(summary = "Generate and deliver a 6-digit password reset OTP to Gmail/Email or Mobile Number")
+    public ResponseEntity<AuthDtos.ForgotOtpResponse> forgotPasswordOtp(@Valid @RequestBody AuthDtos.ForgotOtpRequest request) {
+        return ResponseEntity.ok(authService.requestForgotPasswordOtp(request));
+    }
+
+    @PostMapping("/reset-password-otp")
+    @Operation(summary = "Verify 6-digit OTP and set a new password")
+    public ResponseEntity<AuthDtos.MessageResponse> resetPasswordOtp(@Valid @RequestBody AuthDtos.ResetPasswordOtpRequest request) {
+        AuthDtos.MessageResponse res = authService.resetPasswordWithOtp(request);
+        activityLogService.log(request.identifier(), "PASSWORD_RESET_OTP", "AUTH", "Password reset verified via 6-digit OTP");
+        return ResponseEntity.ok(res);
+    }
+
     private void setJwtCookie(HttpServletRequest req, HttpServletResponse res, String token, Duration maxAge) {
         ResponseCookie cookie = ResponseCookie.from(JwtAuthenticationFilter.JWT_COOKIE_NAME, token)
                 .httpOnly(true)

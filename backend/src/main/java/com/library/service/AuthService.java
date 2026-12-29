@@ -6,6 +6,7 @@ import com.library.exception.BadRequestException;
 import com.library.exception.ResourceNotFoundException;
 import com.library.repository.*;
 import com.library.security.JwtService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -15,8 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -33,6 +36,8 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final SecureRandom secureRandom = new SecureRandom();
+    private OtpDeliveryService otpDeliveryService;
 
     public AuthService(UserRepository userRepository, RoleRepository roleRepository,
                        StudentRepository studentRepository, LibrarianRepository librarianRepository,
@@ -46,6 +51,11 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.authenticationManager = authenticationManager;
+    }
+
+    @Autowired(required = false)
+    public void setOtpDeliveryService(OtpDeliveryService otpDeliveryService) {
+        this.otpDeliveryService = otpDeliveryService;
     }
 
     public AuthDtos.AuthResponse login(AuthDtos.LoginRequest request) {
@@ -101,6 +111,7 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setFirstName(request.firstName().trim());
         user.setLastName(request.lastName().trim());
+        user.setPhone(request.phone() != null && !request.phone().isBlank() ? request.phone().trim() : null);
         user.setActive(true);
         user.setRoles(Set.of(studentRole));
         user = userRepository.save(user);
@@ -156,6 +167,148 @@ public class AuthService {
         resetTokenRepository.save(resetToken);
 
         return new AuthDtos.MessageResponse("Password has been reset successfully. You can now login with your new password.");
+    }
+
+    // ─── 6-Digit OTP Forgot / Reset Password (Email / Mobile) ───────
+
+    public AuthDtos.OtpChannelStatusResponse getOtpChannels() {
+        if (otpDeliveryService == null) {
+            return new AuthDtos.OtpChannelStatusResponse(false, false, false);
+        }
+        return new AuthDtos.OtpChannelStatusResponse(
+                otpDeliveryService.isEmailConfigured(),
+                otpDeliveryService.isSmsConfigured(),
+                otpDeliveryService.isDevPreviewEnabled()
+        );
+    }
+
+    @Transactional
+    public AuthDtos.ForgotOtpResponse requestForgotPasswordOtp(AuthDtos.ForgotOtpRequest request) {
+        User user = findUserByIdentifier(request.identifier())
+                .orElseThrow(() -> new ResourceNotFoundException("No active account found matching: " + request.identifier().trim()));
+
+        if (!user.isActive()) {
+            throw new BadRequestException("Your account is deactivated. Please contact the system administrator.");
+        }
+
+        String channel = request.channel().trim().toUpperCase();
+        String target;
+        String masked;
+        if ("EMAIL".equals(channel)) {
+            target = (user.getRecoveryEmail() != null && !user.getRecoveryEmail().isBlank())
+                    ? user.getRecoveryEmail().trim()
+                    : user.getEmail();
+            masked = maskEmail(target);
+        } else if ("SMS".equals(channel)) {
+            if (user.getPhone() == null || user.getPhone().isBlank()) {
+                throw new BadRequestException("No mobile number is registered for this account. Please set your Mobile Number in Admin/Profile settings or choose Email OTP.");
+            }
+            target = user.getPhone().trim();
+            masked = maskPhone(target);
+        } else {
+            throw new BadRequestException("Unsupported OTP channel: " + channel + ". Choose EMAIL or SMS.");
+        }
+
+        resetTokenRepository.invalidateOpenOtpTokensForUser(user.getId());
+
+        String otp = String.format("%06d", secureRandom.nextInt(1_000_000));
+        PasswordResetToken resetToken = new PasswordResetToken();
+        resetToken.setUser(user);
+        resetToken.setTokenHash(hashToken(user.getId() + ":OTP:" + otp));
+        resetToken.setExpiryDate(LocalDateTime.now().plusMinutes(10));
+        resetToken.setUsed(false);
+        resetToken.setOtpMode(true);
+        resetToken.setAttempts(0);
+        resetToken.setDeliveryChannel(channel);
+        resetTokenRepository.save(resetToken);
+
+        OtpDeliveryService.DeliveryResult delivery = otpDeliveryService != null
+                ? otpDeliveryService.sendOtp(channel, target, user.getFullName(), otp)
+                : new OtpDeliveryService.DeliveryResult(false, "DEV_PREVIEW", otp);
+
+        String message = delivery.deliveredExternally()
+                ? "6-digit OTP sent to " + masked + " via " + channel + " (valid for 10 minutes)."
+                : "Dev Preview Mode (" + channel + " gateway not configured in .env yet): OTP generated for " + masked + ".";
+
+        return new AuthDtos.ForgotOtpResponse(message, delivery.deliveryMode(), masked, delivery.devOtpPreview());
+    }
+
+    @Transactional(noRollbackFor = BadRequestException.class)
+    public AuthDtos.MessageResponse resetPasswordWithOtp(AuthDtos.ResetPasswordOtpRequest request) {
+        User user = findUserByIdentifier(request.identifier())
+                .orElseThrow(() -> new BadRequestException("Invalid Gmail / Mobile Number or expired OTP."));
+
+        PasswordResetToken resetToken = resetTokenRepository
+                .findTopByUserIdAndOtpModeTrueAndUsedFalseOrderByIdDesc(user.getId())
+                .orElseThrow(() -> new BadRequestException("No active OTP request found. Please request a new 6-digit OTP."));
+
+        if (resetToken.isExpired()) {
+            resetToken.setUsed(true);
+            resetTokenRepository.save(resetToken);
+            throw new BadRequestException("OTP has expired. Please request a new OTP.");
+        }
+
+        if (resetToken.getAttempts() >= 5) {
+            resetToken.setUsed(true);
+            resetTokenRepository.save(resetToken);
+            throw new BadRequestException("Too many wrong OTP attempts. Please request a new OTP.");
+        }
+
+        String candidateHash = hashToken(user.getId() + ":OTP:" + request.otp().trim());
+        boolean matched = MessageDigest.isEqual(
+                candidateHash.getBytes(StandardCharsets.UTF_8),
+                resetToken.getTokenHash().getBytes(StandardCharsets.UTF_8)
+        );
+
+        if (!matched) {
+            int nextAttempts = resetToken.getAttempts() + 1;
+            resetToken.setAttempts(nextAttempts);
+            if (nextAttempts >= 5) {
+                resetToken.setUsed(true);
+            }
+            resetTokenRepository.save(resetToken);
+            int remaining = Math.max(0, 5 - nextAttempts);
+            throw new BadRequestException(remaining > 0
+                    ? "Invalid OTP. " + remaining + " attempt(s) remaining."
+                    : "Invalid OTP. Maximum attempts reached; please request a new OTP.");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+
+        resetToken.setUsed(true);
+        resetTokenRepository.save(resetToken);
+
+        return new AuthDtos.MessageResponse("Password updated successfully via OTP! You can now sign in with your new password.");
+    }
+
+    public Optional<User> findUserByIdentifier(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = identifier.trim();
+        if (trimmed.contains("@")) {
+            return userRepository.findByEmailIgnoreCase(trimmed)
+                    .or(() -> userRepository.findByRecoveryEmailIgnoreCase(trimmed));
+        }
+        String digits = trimmed.replaceAll("[^0-9]", "");
+        if (digits.length() < 10) {
+            return Optional.empty();
+        }
+        String lastTen = digits.substring(digits.length() - 10);
+        return userRepository.findFirstByPhoneEndingWith(lastTen);
+    }
+
+    private String maskEmail(String email) {
+        int at = email.indexOf('@');
+        if (at <= 2) return "***" + (at >= 0 ? email.substring(at) : "");
+        return email.substring(0, 2) + "***" + email.substring(at);
+    }
+
+    private String maskPhone(String phone) {
+        String digits = phone.replaceAll("[^0-9]", "");
+        if (digits.length() <= 4) return "****";
+        return "******" + digits.substring(digits.length() - 4);
     }
 
     private String hashToken(String rawToken) {
