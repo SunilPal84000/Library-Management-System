@@ -152,7 +152,9 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void seedAdminUser() {
-        if (!userRepository.existsByEmailIgnoreCase(adminEmail)) {
+        if (adminEmail != null && !adminEmail.isBlank()
+                && adminPassword != null && !adminPassword.isBlank()
+                && !userRepository.existsByEmailIgnoreCase(adminEmail)) {
             Role adminRole = roleRepository.findByName(RoleName.ROLE_ADMIN).orElseThrow();
             User user = new User();
             user.setEmail(adminEmail.toLowerCase().trim());
@@ -167,13 +169,16 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void seedLibrarianUser() {
-        if (!userRepository.existsByEmailIgnoreCase(librarianEmail)) {
+        if (librarianEmail != null && !librarianEmail.isBlank()
+                && librarianPassword != null && !librarianPassword.isBlank()
+                && !userRepository.existsByEmailIgnoreCase(librarianEmail)) {
             Role libRole = roleRepository.findByName(RoleName.ROLE_LIBRARIAN).orElseThrow();
             User user = new User();
             user.setEmail(librarianEmail.toLowerCase().trim());
             user.setPasswordHash(passwordEncoder.encode(librarianPassword));
             user.setFirstName("Head");
             user.setLastName("Librarian");
+            user.setPhone("+91 9876543210");
             user.setActive(true);
             user.setRoles(Set.of(libRole));
             user = userRepository.save(user);
@@ -189,13 +194,16 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void seedStudentUser() {
-        if (!userRepository.existsByEmailIgnoreCase(studentEmail)) {
+        if (studentEmail != null && !studentEmail.isBlank()
+                && studentPassword != null && !studentPassword.isBlank()
+                && !userRepository.existsByEmailIgnoreCase(studentEmail)) {
             Role studentRole = roleRepository.findByName(RoleName.ROLE_STUDENT).orElseThrow();
             User user = new User();
             user.setEmail(studentEmail.toLowerCase().trim());
             user.setPasswordHash(passwordEncoder.encode(studentPassword));
             user.setFirstName("Aarav");
             user.setLastName("Verma");
+            user.setPhone("+91 9811223344");
             user.setActive(true);
             user.setRoles(Set.of(studentRole));
             user = userRepository.save(user);
